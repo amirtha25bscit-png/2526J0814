@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'screens/calculator_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/visit_list_screen.dart';
+import 'screens/wedding_planner_screen.dart';
 import 'services/auth_session_service.dart';
 import 'services/local_auth_service.dart';
 import 'theme/app_theme.dart';
@@ -204,7 +204,7 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
         onCulture: () => setState(() => _selectedIndex = 4),
         onLogout: widget.onLogout,
       ),
-      const CalculatorScreen(),
+      const WeddingPlannerScreen(),
       HistoryScreen(key: _lookbookKey),
       const VisitListScreen(),
       const GuideScreen(),

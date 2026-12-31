@@ -6,7 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/app.dart';
 import 'package:rainwater_calculator/models/wedding_visit.dart';
+import 'package:rainwater_calculator/models/wedding_plan.dart';
 import 'package:rainwater_calculator/services/local_auth_service.dart';
+import 'package:rainwater_calculator/services/wedding_plan_service.dart';
 import 'package:rainwater_calculator/services/visit_service.dart';
 
 void main() {
@@ -239,7 +241,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('feature-planner')));
     await tester.tap(find.byKey(const Key('feature-planner')));
     await tester.pumpAndSettle();
-    expect(find.text('Wardrobe planner'), findsOneWidget);
+    expect(find.text('Wedding planner'), findsOneWidget);
 
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
@@ -471,5 +473,95 @@ void main() {
     expect(updated.status, VisitStatus.visited);
     expect(updated.checklist.first.isDone, isTrue);
     expect(preferences.getStringList('attirra_wedding_visits'), isNotEmpty);
+  });
+
+  test(
+    'Wedding plan service persists date, attire, colour, and budget',
+    () async {
+      final service = WeddingPlanService();
+      final plan = WeddingPlan(
+        weddingDate: DateTime(2027, 11, 6),
+        culture: 'South Asian',
+        role: 'Bride',
+        attire: 'Sari',
+        palette: 'Emerald & gold',
+        budget: 125000,
+        events: const ['Wedding ceremony', 'Reception'],
+      );
+
+      await service.save(plan);
+      final loaded = await service.load();
+      expect(loaded?.weddingDate, DateTime(2027, 11, 6));
+      expect(loaded?.attire, 'Sari');
+      expect(loaded?.palette, 'Emerald & gold');
+      expect(loaded?.budget, 125000);
+      expect(loaded?.events, ['Wedding ceremony', 'Reception']);
+    },
+  );
+
+  testWidgets('Wedding planner validates and saves the planning details', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await LocalAuthService().createAccount(
+      name: 'Planner',
+      email: 'planner@example.com',
+      password: 'Wedding2026',
+    );
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('attirra_remember_me', true);
+    await preferences.setString(
+      'attirra_remembered_email',
+      'planner@example.com',
+    );
+
+    await tester.pumpWidget(const RainWaterApp());
+    await tester.pump(const Duration(milliseconds: 2200));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Planner'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wedding planner'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('plan-budget')), '0');
+    await tester.tap(find.byKey(const Key('save-wedding-plan')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a budget greater than zero.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('plan-budget')), '125000');
+    await tester.tap(find.byKey(const Key('save-wedding-plan')));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a wedding date.'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('wedding-date')));
+    await tester.tap(find.byKey(const Key('wedding-date')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('plan-attire')));
+    await tester.tap(find.byKey(const Key('plan-attire')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sari').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('plan-colour')));
+    await tester.tap(find.byKey(const Key('plan-colour')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Emerald & gold').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-wedding-plan')));
+    await tester.pumpAndSettle();
+
+    final saved = await WeddingPlanService().load();
+    expect(saved, isNotNull);
+    expect(saved!.attire, 'Sari');
+    expect(saved.palette, 'Emerald & gold');
+    expect(saved.budget, 125000);
+    expect(saved.events, contains('Wedding ceremony'));
   });
 }
