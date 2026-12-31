@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../widgets/app_state_panel.dart';
 import '../widgets/glass_widgets.dart';
 
 class GuideScreen extends StatefulWidget {
@@ -189,6 +190,10 @@ class _GuideScreenState extends State<GuideScreen> {
   String _selectedRegion = 'All';
   bool _savedOnly = false;
   bool _bookmarksLoaded = false;
+  Object? _loadError;
+  Object? _bookmarkError;
+  String? _bookmarkSuccess;
+  bool _savingBookmark = false;
 
   @override
   void initState() {
@@ -203,13 +208,29 @@ class _GuideScreenState extends State<GuideScreen> {
   }
 
   Future<void> _loadBookmarks() async {
-    final preferences = await SharedPreferences.getInstance();
-    final stored = preferences.getStringList(_bookmarksKey) ?? [];
-    if (mounted) {
+    if (mounted && _bookmarksLoaded) {
       setState(() {
-        _bookmarks = stored.toSet();
-        _bookmarksLoaded = true;
+        _bookmarksLoaded = false;
+        _loadError = null;
       });
+    }
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final stored = preferences.getStringList(_bookmarksKey) ?? [];
+      if (mounted) {
+        setState(() {
+          _bookmarks = stored.toSet();
+          _bookmarksLoaded = true;
+          _loadError = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _bookmarksLoaded = true;
+          _loadError = error;
+        });
+      }
     }
   }
 
@@ -217,18 +238,36 @@ class _GuideScreenState extends State<GuideScreen> {
     final previous = _bookmarks;
     final updated = Set<String>.from(previous);
     if (!updated.add(id)) updated.remove(id);
-    setState(() => _bookmarks = updated);
+    setState(() {
+      _bookmarks = updated;
+      _bookmarkError = null;
+      _bookmarkSuccess = null;
+      _savingBookmark = true;
+    });
 
-    final preferences = await SharedPreferences.getInstance();
-    final saved = await preferences.setStringList(
-      _bookmarksKey,
-      updated.toList()..sort(),
-    );
-    if (!saved && mounted) {
-      setState(() => _bookmarks = previous);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save this bookmark.')),
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = await preferences.setStringList(
+        _bookmarksKey,
+        updated.toList()..sort(),
       );
+      if (!saved) throw StateError('Could not save this bookmark.');
+      if (mounted) {
+        setState(() {
+          _bookmarkSuccess = updated.contains(id)
+              ? 'Bookmark saved.'
+              : 'Bookmark removed.';
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _bookmarks = previous;
+          _bookmarkError = error;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _savingBookmark = false);
     }
   }
 
@@ -353,69 +392,106 @@ class _GuideScreenState extends State<GuideScreen> {
               ],
             ),
             const SizedBox(height: 14),
-            if (!_bookmarksLoaded)
-              const Padding(
-                padding: EdgeInsets.all(28),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (results.isEmpty)
-              GlassContainer(
-                radius: 20,
-                child: Column(
-                  children: [
-                    Icon(
-                      _savedOnly
-                          ? Icons.bookmark_border_rounded
-                          : Icons.search_off_rounded,
-                      color: colors.primary,
-                      size: 30,
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              child: !_bookmarksLoaded
+                  ? const AppStatePanel(
+                      key: ValueKey('culture-loading'),
+                      kind: AppStateKind.loading,
+                      title: 'Loading bookmarks',
+                      message: 'Getting your saved attire.',
+                    )
+                  : _loadError != null
+                  ? AppStatePanel(
+                      key: const ValueKey('culture-error'),
+                      kind: AppStateKind.error,
+                      title: 'Could not load bookmarks',
+                      message: _loadError.toString(),
+                      actionLabel: 'Try again',
+                      onAction: _loadBookmarks,
+                    )
+                  : Column(
+                      key: const ValueKey('culture-content'),
+                      children: [
+                        if (_savingBookmark)
+                          const AppStatePanel(
+                            kind: AppStateKind.loading,
+                            title: 'Saving bookmark',
+                            message: 'Updating your saved attire.',
+                            compact: true,
+                          )
+                        else if (_bookmarkError != null)
+                          AppStatePanel(
+                            kind: AppStateKind.error,
+                            title: 'Bookmark not saved',
+                            message: _bookmarkError.toString(),
+                            actionLabel: 'Dismiss',
+                            onAction: () =>
+                                setState(() => _bookmarkError = null),
+                            compact: true,
+                          )
+                        else if (_bookmarkSuccess != null)
+                          AppStatePanel(
+                            kind: AppStateKind.success,
+                            title: 'Updated',
+                            message: _bookmarkSuccess!,
+                            compact: true,
+                          ),
+                        if (results.isEmpty)
+                          AppStatePanel(
+                            kind: AppStateKind.empty,
+                            title: _savedOnly
+                                ? 'No bookmarked attire yet'
+                                : 'No matching attire found',
+                            message: _savedOnly
+                                ? 'Save a look to find it here.'
+                                : 'Try another search or region.',
+                            actionLabel:
+                                _savedOnly || _searchController.text.isEmpty
+                                ? null
+                                : 'Clear search',
+                            onAction:
+                                _savedOnly || _searchController.text.isEmpty
+                                ? null
+                                : () {
+                                    _searchController.clear();
+                                    setState(() {});
+                                  },
+                          )
+                        else
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final columns = constraints.maxWidth > 560
+                                  ? 2
+                                  : 1;
+                              return GridView.builder(
+                                key: const Key('culture-results'),
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: results.length,
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: columns,
+                                      crossAxisSpacing: 12,
+                                      mainAxisSpacing: 12,
+                                      mainAxisExtent: 260,
+                                    ),
+                                itemBuilder: (context, index) {
+                                  final entry = results[index];
+                                  return _AttireCard(
+                                    key: Key('culture-entry-${entry.id}'),
+                                    entry: entry,
+                                    isBookmarked: _bookmarks.contains(entry.id),
+                                    onBookmark: () => _toggleBookmark(entry.id),
+                                    onOpen: () => _showDetails(entry),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      _savedOnly
-                          ? 'No bookmarked attire yet'
-                          : 'No matching attire found',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _savedOnly
-                          ? 'Save a look to find it here.'
-                          : 'Try another search or region.',
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: colors.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              )
-            else
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final columns = constraints.maxWidth > 560 ? 2 : 1;
-                  return GridView.builder(
-                    key: const Key('culture-results'),
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: results.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      mainAxisExtent: 260,
-                    ),
-                    itemBuilder: (context, index) {
-                      final entry = results[index];
-                      return _AttireCard(
-                        key: Key('culture-entry-${entry.id}'),
-                        entry: entry,
-                        isBookmarked: _bookmarks.contains(entry.id),
-                        onBookmark: () => _toggleBookmark(entry.id),
-                        onOpen: () => _showDetails(entry),
-                      );
-                    },
-                  );
-                },
-              ),
+            ),
           ],
         ),
       ),

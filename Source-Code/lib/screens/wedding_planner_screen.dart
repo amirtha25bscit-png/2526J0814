@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/wedding_plan.dart';
 import '../services/wedding_plan_service.dart';
+import '../widgets/app_state_panel.dart';
 import '../widgets/glass_widgets.dart';
 
 class WeddingPlannerScreen extends StatefulWidget {
@@ -24,6 +25,9 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
   DateTime? _weddingDate;
   WeddingPlan? _savedPlan;
   String? _error;
+  Object? _loadError;
+  Object? _saveError;
+  String? _successMessage;
   bool _loading = true;
   bool _saving = false;
 
@@ -75,28 +79,42 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
     super.dispose();
   }
 
-  Future<void> _loadPlan() async {
-    final plan = await _planService.load();
-    if (!mounted) return;
-    if (plan != null) {
+  Future<void> _loadPlan({bool showLoading = false}) async {
+    if (showLoading && mounted) {
       setState(() {
-        _culture = plan.culture;
-        _role = plan.role;
-        _attire = plan.attire;
-        _palette = plan.palette;
-        _selectedEvents
-          ..clear()
-          ..addAll(plan.events);
-        _milestones
-          ..clear()
-          ..addAll(plan.milestones);
-        _weddingDate = plan.weddingDate;
-        _budgetController.text = plan.budget.toStringAsFixed(2);
-        _savedPlan = plan;
-        _loading = false;
+        _loading = true;
+        _loadError = null;
       });
-    } else {
-      setState(() => _loading = false);
+    }
+    try {
+      final plan = await _planService.load();
+      if (!mounted) return;
+      setState(() {
+        if (plan != null) {
+          _culture = plan.culture;
+          _role = plan.role;
+          _attire = plan.attire;
+          _palette = plan.palette;
+          _selectedEvents
+            ..clear()
+            ..addAll(plan.events);
+          _milestones
+            ..clear()
+            ..addAll(plan.milestones);
+          _weddingDate = plan.weddingDate;
+          _budgetController.text = plan.budget.toStringAsFixed(2);
+          _savedPlan = plan;
+        }
+        _loading = false;
+        _loadError = null;
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadError = error;
+        });
+      }
     }
   }
 
@@ -165,15 +183,22 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
     setState(() {
       _saving = true;
       _error = null;
+      _saveError = null;
+      _successMessage = null;
     });
     try {
       await _planService.save(plan);
       if (mounted) {
-        setState(() => _savedPlan = plan);
+        setState(() {
+          _savedPlan = plan;
+          _successMessage = 'Wedding plan saved on this device.';
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Wedding plan saved on this device.')),
         );
       }
+    } catch (error) {
+      if (mounted) setState(() => _saveError = error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -200,7 +225,19 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
       child: SafeArea(
         bottom: false,
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const AppStatePanel(
+                kind: AppStateKind.loading,
+                title: 'Loading your plan',
+                message: 'Getting your saved wedding details.',
+              )
+            : _loadError != null
+            ? AppStatePanel(
+                kind: AppStateKind.error,
+                title: 'Could not load your plan',
+                message: _loadError.toString(),
+                actionLabel: 'Try again',
+                onAction: () => _loadPlan(showLoading: true),
+              )
             : ListView(
                 key: const Key('wedding-planner-scroll'),
                 padding: EdgeInsets.fromLTRB(horizontal, 18, horizontal, 112),
@@ -218,6 +255,33 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
                     style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: colors.onSurfaceVariant),
                   ),
+                  if (_saving) ...[
+                    const SizedBox(height: 12),
+                    const AppStatePanel(
+                      kind: AppStateKind.loading,
+                      title: 'Saving your plan',
+                      message: 'Keeping your celebration details up to date.',
+                      compact: true,
+                    ),
+                  ] else if (_saveError != null) ...[
+                    const SizedBox(height: 12),
+                    AppStatePanel(
+                      kind: AppStateKind.error,
+                      title: 'Plan not saved',
+                      message: _saveError.toString(),
+                      actionLabel: 'Dismiss',
+                      onAction: () => setState(() => _saveError = null),
+                      compact: true,
+                    ),
+                  ] else if (_successMessage != null) ...[
+                    const SizedBox(height: 12),
+                    AppStatePanel(
+                      kind: AppStateKind.success,
+                      title: 'Success',
+                      message: _successMessage!,
+                      compact: true,
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   GlassContainer(
                     child: Form(
@@ -445,12 +509,14 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
                             label: const Text('Add milestone'),
                           ),
                           if (_milestones.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Text(
-                                'No tasks yet. Add a milestone to start your timeline.',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: colors.onSurfaceVariant),
+                            const Padding(
+                              padding: EdgeInsets.only(top: 8),
+                              child: AppStatePanel(
+                                kind: AppStateKind.empty,
+                                title: 'No milestones yet',
+                                message:
+                                    'Add a milestone to start your timeline.',
+                                compact: true,
                               ),
                             ),
                           ...timelineOrder.asMap().entries.map((entry) {

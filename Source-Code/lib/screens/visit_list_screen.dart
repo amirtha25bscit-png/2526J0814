@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/wedding_visit.dart';
 import '../services/visit_service.dart';
+import '../widgets/app_state_panel.dart';
 import '../widgets/glass_widgets.dart';
 
 class VisitListScreen extends StatefulWidget {
@@ -17,6 +18,10 @@ class _VisitListScreenState extends State<VisitListScreen> {
   VisitStatus? _statusFilter;
   bool _favoritesOnly = false;
   bool _loading = true;
+  Object? _loadError;
+  Object? _actionError;
+  String? _successMessage;
+  bool _savingChanges = false;
 
   @override
   void initState() {
@@ -25,12 +30,22 @@ class _VisitListScreenState extends State<VisitListScreen> {
   }
 
   Future<void> _loadVisits() async {
-    final visits = await _service.load();
-    if (mounted) {
-      setState(() {
-        _visits = visits;
-        _loading = false;
-      });
+    try {
+      final visits = await _service.load();
+      if (mounted) {
+        setState(() {
+          _visits = visits;
+          _loadError = null;
+          _loading = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _loadError = error;
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -47,13 +62,39 @@ class _VisitListScreenState extends State<VisitListScreen> {
       builder: (context) => _VisitEditorDialog(visit: visit),
     );
     if (result == null) return;
-    await _service.save(result);
-    await _loadVisits();
+    await _saveAndRefresh(
+      () => _service.save(result),
+      successMessage: 'Visit saved.',
+    );
   }
 
   Future<void> _updateVisit(WeddingVisit visit) async {
-    await _service.save(visit);
-    await _loadVisits();
+    await _saveAndRefresh(
+      () => _service.save(visit),
+      successMessage: 'Visit updated.',
+    );
+  }
+
+  Future<void> _saveAndRefresh(
+    Future<void> Function() save, {
+    required String successMessage,
+  }) async {
+    setState(() {
+      _savingChanges = true;
+      _actionError = null;
+      _successMessage = null;
+    });
+    try {
+      await save();
+      await _loadVisits();
+      if (mounted && _loadError == null) {
+        setState(() => _successMessage = successMessage);
+      }
+    } catch (error) {
+      if (mounted) setState(() => _actionError = error);
+    } finally {
+      if (mounted) setState(() => _savingChanges = false);
+    }
   }
 
   Future<void> _deleteVisit(WeddingVisit visit) async {
@@ -76,8 +117,10 @@ class _VisitListScreenState extends State<VisitListScreen> {
       ),
     );
     if (shouldDelete != true) return;
-    await _service.delete(visit.id);
-    await _loadVisits();
+    await _saveAndRefresh(
+      () => _service.delete(visit.id),
+      successMessage: 'Visit removed.',
+    );
   }
 
   @override
@@ -156,67 +199,87 @@ class _VisitListScreenState extends State<VisitListScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(28),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (filtered.isEmpty)
-              GlassContainer(
-                radius: 22,
-                child: Column(
-                  children: [
-                    Icon(
-                      _favoritesOnly
-                          ? Icons.favorite_border_rounded
-                          : Icons.event_available_outlined,
-                      size: 34,
-                      color: colors.primary,
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              child: _loading
+                  ? const AppStatePanel(
+                      key: ValueKey('visits-loading'),
+                      kind: AppStateKind.loading,
+                      title: 'Loading visits',
+                      message: 'Getting your saved appointments.',
+                    )
+                  : _loadError != null
+                  ? AppStatePanel(
+                      key: const ValueKey('visits-error'),
+                      kind: AppStateKind.error,
+                      title: 'Could not load visits',
+                      message: _loadError.toString(),
+                      actionLabel: 'Try again',
+                      onAction: _loadVisits,
+                    )
+                  : Column(
+                      key: const ValueKey('visits-content'),
+                      children: [
+                        if (filtered.isEmpty)
+                          AppStatePanel(
+                            kind: AppStateKind.empty,
+                            title: _visits.isEmpty
+                                ? 'No visits planned yet'
+                                : 'No visits match this filter',
+                            message: _visits.isEmpty
+                                ? 'Add a boutique, designer, or fitting to get started.'
+                                : 'Try another status or turn off Favorites.',
+                            actionLabel: _visits.isEmpty
+                                ? 'Plan a visit'
+                                : null,
+                            onAction: _visits.isEmpty ? _openEditor : null,
+                          )
+                        else
+                          for (final visit in filtered) ...[
+                            _VisitCard(
+                              visit: visit,
+                              onEdit: () => _openEditor(visit),
+                              onDelete: () => _deleteVisit(visit),
+                              onFavoriteChanged: (value) => _updateVisit(
+                                visit.copyWith(isFavorite: value),
+                              ),
+                              onStatusChanged: (status) =>
+                                  _updateVisit(visit.copyWith(status: status)),
+                              onImportanceChanged: (importance) => _updateVisit(
+                                visit.copyWith(importance: importance),
+                              ),
+                              onChecklistChanged: (checklist) => _updateVisit(
+                                visit.copyWith(checklist: checklist),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                        if (_savingChanges)
+                          const AppStatePanel(
+                            kind: AppStateKind.loading,
+                            title: 'Saving changes',
+                            message: 'Updating your visit list.',
+                            compact: true,
+                          )
+                        else if (_actionError != null)
+                          AppStatePanel(
+                            kind: AppStateKind.error,
+                            title: 'Changes were not saved',
+                            message: _actionError.toString(),
+                            actionLabel: 'Dismiss',
+                            onAction: () => setState(() => _actionError = null),
+                            compact: true,
+                          )
+                        else if (_successMessage != null)
+                          AppStatePanel(
+                            kind: AppStateKind.success,
+                            title: 'Saved',
+                            message: _successMessage!,
+                            compact: true,
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      _visits.isEmpty
-                          ? 'No visits planned yet'
-                          : 'No visits match this filter',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      _visits.isEmpty
-                          ? 'Add a boutique, designer, or fitting to get started.'
-                          : 'Try another status or turn off Favorites.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: colors.onSurfaceVariant),
-                    ),
-                    if (_visits.isEmpty) ...[
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: () => _openEditor(),
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('Plan a visit'),
-                      ),
-                    ],
-                  ],
-                ),
-              )
-            else
-              for (final visit in filtered) ...[
-                _VisitCard(
-                  visit: visit,
-                  onEdit: () => _openEditor(visit),
-                  onDelete: () => _deleteVisit(visit),
-                  onFavoriteChanged: (value) =>
-                      _updateVisit(visit.copyWith(isFavorite: value)),
-                  onStatusChanged: (status) =>
-                      _updateVisit(visit.copyWith(status: status)),
-                  onImportanceChanged: (importance) =>
-                      _updateVisit(visit.copyWith(importance: importance)),
-                  onChecklistChanged: (checklist) =>
-                      _updateVisit(visit.copyWith(checklist: checklist)),
-                ),
-                const SizedBox(height: 10),
-              ],
+            ),
           ],
         ),
       ),

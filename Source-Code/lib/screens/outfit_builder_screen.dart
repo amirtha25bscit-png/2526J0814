@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/outfit_look.dart';
 import '../services/outfit_builder_service.dart';
+import '../widgets/app_state_panel.dart';
 import '../widgets/glass_widgets.dart';
 
 enum _PaletteStyle { traditional, modern }
@@ -41,6 +42,10 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
   OutfitLook? _savedLook;
   bool _loading = true;
   bool _saving = false;
+  bool _savingFavorite = false;
+  Object? _loadError;
+  Object? _actionError;
+  String? _successMessage;
 
   static const _attireOptions = [
     'Lehenga choli',
@@ -142,42 +147,63 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
     _loadLook();
   }
 
-  Future<void> _loadLook() async {
-    final look = await _service.load();
-    final favorites = await _service.loadFavoritePaletteIds();
-    if (!mounted) return;
-    setState(() {
-      if (look != null) {
-        _attire = look.attire;
-        _jewellery = look.jewellery;
-        _footwear = look.footwear;
-        _accessories = look.accessories;
-        if (_colorRecommendations.any(
-          (recommendation) => recommendation.id == look.paletteId,
-        )) {
-          _selectedPaletteId = look.paletteId;
+  Future<void> _loadLook({bool showLoading = false}) async {
+    if (showLoading && mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
+    try {
+      final look = await _service.load();
+      final favorites = await _service.loadFavoritePaletteIds();
+      if (!mounted) return;
+      setState(() {
+        if (look != null) {
+          _attire = look.attire;
+          _jewellery = look.jewellery;
+          _footwear = look.footwear;
+          _accessories = look.accessories;
+          if (_colorRecommendations.any(
+            (recommendation) => recommendation.id == look.paletteId,
+          )) {
+            _selectedPaletteId = look.paletteId;
+          }
+          _savedLook = look;
         }
-        _savedLook = look;
-      }
-      _favoritePaletteIds = favorites;
-      _loading = false;
-    });
+        _favoritePaletteIds = favorites;
+        _loadError = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _loadError = error);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _togglePaletteFavorite(String paletteId) async {
     final updated = Set<String>.from(_favoritePaletteIds);
     if (!updated.add(paletteId)) updated.remove(paletteId);
+    setState(() {
+      _savingFavorite = true;
+      _actionError = null;
+      _successMessage = null;
+    });
     try {
       await _service.saveFavoritePaletteIds(updated);
-    } on StateError {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not update palette favourites.')),
-        );
+        setState(() {
+          _favoritePaletteIds = updated;
+          _successMessage = updated.contains(paletteId)
+              ? 'Palette added to favourites.'
+              : 'Palette removed from favourites.';
+        });
       }
-      return;
+    } catch (error) {
+      if (mounted) setState(() => _actionError = error);
+    } finally {
+      if (mounted) setState(() => _savingFavorite = false);
     }
-    if (mounted) setState(() => _favoritePaletteIds = updated);
   }
 
   Future<void> _saveLook() async {
@@ -188,15 +214,24 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
       accessories: _accessories,
       paletteId: _selectedPaletteId,
     );
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _actionError = null;
+      _successMessage = null;
+    });
     try {
       await _service.save(look);
       if (mounted) {
-        setState(() => _savedLook = look);
+        setState(() {
+          _savedLook = look;
+          _successMessage = 'Your outfit is saved on this device.';
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Outfit saved on this device.')),
         );
       }
+    } catch (error) {
+      if (mounted) setState(() => _actionError = error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -227,7 +262,19 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
       body: AppBackground(
         child: SafeArea(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const AppStatePanel(
+                  kind: AppStateKind.loading,
+                  title: 'Loading your outfit',
+                  message: 'Getting your saved look and palettes.',
+                )
+              : _loadError != null
+              ? AppStatePanel(
+                  kind: AppStateKind.error,
+                  title: 'Could not load your outfit',
+                  message: _loadError.toString(),
+                  actionLabel: 'Try again',
+                  onAction: () => _loadLook(showLoading: true),
+                )
               : ListView(
                   padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 32),
                   children: [
@@ -259,6 +306,30 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
                             ?.copyWith(color: colors.onSurfaceVariant),
                       ),
                     ),
+                    if (_saving || _savingFavorite) ...[
+                      const AppStatePanel(
+                        kind: AppStateKind.loading,
+                        title: 'Saving changes',
+                        message: 'Updating your outfit preferences.',
+                        compact: true,
+                      ),
+                    ] else if (_actionError != null) ...[
+                      AppStatePanel(
+                        kind: AppStateKind.error,
+                        title: 'Changes were not saved',
+                        message: _actionError.toString(),
+                        actionLabel: 'Dismiss',
+                        onAction: () => setState(() => _actionError = null),
+                        compact: true,
+                      ),
+                    ] else if (_successMessage != null) ...[
+                      AppStatePanel(
+                        kind: AppStateKind.success,
+                        title: 'Saved',
+                        message: _successMessage!,
+                        compact: true,
+                      ),
+                    ],
                     GlassContainer(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -346,29 +417,48 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
                             }).toList(),
                           ),
                           const SizedBox(height: 6),
-                          for (final recommendation in visiblePalettes)
-                            _PaletteRecommendationCard(
-                              key: Key('palette-card-${recommendation.id}'),
-                              recommendation: recommendation,
-                              selected: _selectedPaletteId == recommendation.id,
-                              isFavorite: _favoritePaletteIds.contains(
-                                recommendation.id,
-                              ),
-                              onSelect: () => setState(
-                                () => _selectedPaletteId = recommendation.id,
-                              ),
-                              onFavorite: () =>
-                                  _togglePaletteFavorite(recommendation.id),
-                            ),
-                          if (visiblePalettes.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Text(
-                                'No favourite palettes yet. Tap the heart on a palette to save it here.',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: colors.onSurfaceVariant),
-                              ),
-                            ),
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 260),
+                            child: visiblePalettes.isEmpty
+                                ? AppStatePanel(
+                                    key: const ValueKey('palette-empty'),
+                                    kind: AppStateKind.empty,
+                                    title: 'No favourite palettes yet',
+                                    message: 'Save a palette with the heart, or show all palettes.',
+                                    actionLabel: 'Show all palettes',
+                                    onAction: () =>
+                                        setState(() => _paletteFilter = 'All'),
+                                    compact: true,
+                                  )
+                                : Column(
+                                    key: ValueKey(
+                                      'palette-list-$_paletteFilter-${_favoritePaletteIds.length}',
+                                    ),
+                                    children: [
+                                      for (final recommendation
+                                          in visiblePalettes)
+                                        _PaletteRecommendationCard(
+                                          key: Key(
+                                            'palette-card-${recommendation.id}',
+                                          ),
+                                          recommendation: recommendation,
+                                          selected:
+                                              _selectedPaletteId ==
+                                              recommendation.id,
+                                          isFavorite: _favoritePaletteIds
+                                              .contains(recommendation.id),
+                                          onSelect: () => setState(
+                                            () => _selectedPaletteId =
+                                                recommendation.id,
+                                          ),
+                                          onFavorite: () =>
+                                              _togglePaletteFavorite(
+                                                recommendation.id,
+                                              ),
+                                        ),
+                                    ],
+                                  ),
+                          ),
                           const SizedBox(height: 22),
                           Container(
                             key: const Key('outfit-preview'),
