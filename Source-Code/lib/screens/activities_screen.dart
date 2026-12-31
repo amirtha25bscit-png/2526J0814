@@ -15,6 +15,7 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
       question: 'Which of these is a draped garment?',
       choices: ['Sari', 'Agbada', 'Hanbok', 'Kente cloth'],
       answerIndex: 0,
+      explanation: 'A sari is the draped garment in this list. Its drape and styling vary across communities.',
     ),
     _QuizQuestion(
       question: 'Kente cloth is best known as a type of…',
@@ -25,6 +26,7 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
         'Beaded necklace',
       ],
       answerIndex: 1,
+      explanation: 'Kente is a woven cloth. Patterns and meanings can have community-specific context.',
     ),
     _QuizQuestion(
       question: 'When unsure about a wedding dress code, what is best?',
@@ -35,6 +37,7 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
         'Skip checking the invitation',
       ],
       answerIndex: 1,
+      explanation: 'The couple or hosts can clarify dress codes, colour guidance, and ceremony-specific expectations.',
     ),
   ];
 
@@ -247,15 +250,40 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
   Widget _quizView() {
     final question = _questions[_questionIndex];
     final answered = _selectedAnswer != null;
+    final colors = Theme.of(context).colorScheme;
     return GlassContainer(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Question ${_questionIndex + 1} of ${_questions.length}',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.primary,
-              fontWeight: FontWeight.w800,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Question ${_questionIndex + 1} of ${_questions.length}',
+                  style: TextStyle(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                'Score: $_quizScore / ${_questions.length}',
+                key: const Key('quiz-live-score'),
+                style: TextStyle(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              key: const Key('quiz-progress'),
+              value: (_questionIndex + 1) / _questions.length,
+              minHeight: 6,
+              backgroundColor: colors.primary.withValues(alpha: 0.10),
             ),
           ),
           const SizedBox(height: 14),
@@ -266,37 +294,94 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
           ),
           const SizedBox(height: 12),
           for (var index = 0; index < question.choices.length; index++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: OutlinedButton(
-                key: Key('quiz-answer-$index'),
-                onPressed: answered ? null : () => _answerQuiz(index),
-                style: OutlinedButton.styleFrom(
-                  alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
+            Builder(
+              builder: (context) {
+                final isCorrect = answered && index == question.answerIndex;
+                final isIncorrect =
+                    answered && index == _selectedAnswer && !isCorrect;
+                final choiceColor = isCorrect
+                    ? colors.primary
+                    : isIncorrect
+                    ? colors.error
+                    : colors.outline;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: OutlinedButton(
+                    key: Key('quiz-answer-$index'),
+                    onPressed: answered ? null : () => _answerQuiz(index),
+                    style: OutlinedButton.styleFrom(
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      side: BorderSide(
+                        color: answered && (isCorrect || isIncorrect)
+                            ? choiceColor
+                            : colors.outlineVariant,
+                      ),
+                      backgroundColor: isCorrect
+                          ? colors.primary.withValues(alpha: 0.10)
+                          : isIncorrect
+                          ? colors.error.withValues(alpha: 0.10)
+                          : null,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(question.choices[index])),
+                        if (isCorrect)
+                          Icon(
+                            Icons.check_circle_outline_rounded,
+                            color: colors.primary,
+                          ),
+                        if (isIncorrect)
+                          Icon(
+                            Icons.highlight_off_rounded,
+                            color: colors.error,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(question.choices[index])),
-                    if (answered && index == question.answerIndex)
-                      const Icon(Icons.check_circle_outline_rounded),
-                    if (answered &&
-                        index == _selectedAnswer &&
-                        index != question.answerIndex)
-                      const Icon(Icons.highlight_off_rounded),
-                  ],
-                ),
-              ),
+                );
+              },
             ),
           if (answered) ...[
             const SizedBox(height: 8),
-            Text(
-              _selectedAnswer == question.answerIndex
-                  ? 'Correct! Every tradition has its own context.'
-                  : 'The answer is ${question.choices[question.answerIndex]}.',
+            Semantics(
+              liveRegion: true,
+              child: Container(
+                key: const Key('quiz-feedback'),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color:
+                      (_selectedAnswer == question.answerIndex
+                              ? colors.primary
+                              : colors.error)
+                          .withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      _selectedAnswer == question.answerIndex
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.info_outline_rounded,
+                      color: _selectedAnswer == question.answerIndex
+                          ? colors.primary
+                          : colors.error,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _selectedAnswer == question.answerIndex
+                            ? 'Correct! ${question.explanation}'
+                            : 'Not quite. ${question.explanation}',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             FilledButton(
@@ -315,18 +400,32 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
   }
 
   Widget _quizCompleteView() {
+    final percentage = (_quizScore / _questions.length * 100).round();
+    final feedback = switch (_quizScore) {
+      3 => 'Excellent work! You got every question right.',
+      2 => 'Nice work! Keep exploring the traditions behind each answer.',
+      _ => 'Keep learning! Review the explanations and give it another try.',
+    };
     return GlassContainer(
       child: Column(
         children: [
           const Icon(Icons.celebration_outlined, size: 44),
           const SizedBox(height: 12),
           Text(
-            'Quiz complete',
+            '$_quizScore / ${_questions.length}',
+            key: const Key('quiz-final-score'),
+            style: Theme.of(context).textTheme.headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          Text(
+            '$percentage% · Quiz complete',
             style: Theme.of(context).textTheme.titleLarge
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text('You got $_quizScore of ${_questions.length} correct.'),
+          const SizedBox(height: 8),
+          Text(feedback, textAlign: TextAlign.center),
           const SizedBox(height: 16),
           FilledButton(
             key: const Key('quiz-restart'),
@@ -462,11 +561,13 @@ class _QuizQuestion {
     required this.question,
     required this.choices,
     required this.answerIndex,
+    required this.explanation,
   });
 
   final String question;
   final List<String> choices;
   final int answerIndex;
+  final String explanation;
 }
 
 class _MemoryPair {

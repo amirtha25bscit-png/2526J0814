@@ -25,6 +25,37 @@ void main() {
     expect(find.text('Question 1 of 3'), findsOneWidget);
   });
 
+  testWidgets('quiz gives explanatory feedback and scores incorrect answers', (
+    tester,
+  ) async {
+    _setTestView(tester);
+    await tester.pumpWidget(const MaterialApp(home: ActivitiesScreen()));
+
+    await tester.tap(find.text('Start quiz'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('quiz-answer-1')));
+    await tester.pump();
+
+    expect(find.textContaining('Not quite.'), findsOneWidget);
+    expect(find.textContaining('A sari is the draped garment'), findsOneWidget);
+    expect(find.text('Score: 0 / 3'), findsOneWidget);
+    expect(find.byKey(const Key('quiz-feedback')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('quiz-next')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('quiz-answer-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('quiz-next')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('quiz-answer-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('quiz-next')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 / 3'), findsOneWidget);
+    expect(find.text('67% · Quiz complete'), findsOneWidget);
+  });
+
   testWidgets('dashboard shortcut opens the activities screen', (tester) async {
     _setTestView(tester);
     await tester.pumpWidget(
