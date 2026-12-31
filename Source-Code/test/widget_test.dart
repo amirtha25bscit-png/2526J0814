@@ -283,11 +283,35 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('culture-search')), '');
     await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('culture-search')), 'brocade');
+    await tester.pumpAndSettle();
+    expect(find.text('Lehenga choli'), findsOneWidget);
+    expect(find.text('Uchikake'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('culture-search')), '');
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('culture-filter-east-asia')));
     await tester.pumpAndSettle();
     expect(find.text('Uchikake'), findsOneWidget);
     expect(find.text('Hanbok'), findsOneWidget);
     expect(find.text('Kente cloth'), findsNothing);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('culture-entry-japan-uchikake')),
+    );
+    await tester.tap(find.byKey(const Key('culture-entry-japan-uchikake')));
+    await tester.pumpAndSettle();
+    expect(find.text('Textiles & craft'), findsOneWidget);
+    expect(find.text('Colour direction'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -240));
+    await tester.pumpAndSettle();
+    expect(find.text('Etiquette'), findsOneWidget);
+    expect(
+      find.textContaining('Silk and richly woven brocade'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('close-culture-details')));
+    await tester.pumpAndSettle();
 
     await tester.ensureVisible(
       find.byKey(const Key('bookmark-japan-uchikake')),
