@@ -6,6 +6,7 @@ import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/login_screen.dart';
+import 'services/local_auth_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/brand_logo.dart';
 
@@ -19,6 +20,7 @@ class RainWaterApp extends StatefulWidget {
 class _RainWaterAppState extends State<RainWaterApp> {
   bool _showSplash = true;
   bool _isSignedIn = false;
+  final _authService = LocalAuthService();
 
   @override
   void initState() {
@@ -29,12 +31,19 @@ class _RainWaterAppState extends State<RainWaterApp> {
   Future<void> _finishSplash() async {
     await Future<void>.delayed(const Duration(milliseconds: 2200));
     final preferences = await SharedPreferences.getInstance();
-    final remembered = preferences.getBool('attirra_remember_me') ?? false;
+    final rememberedEmail = preferences.getString('attirra_remembered_email');
+    final remembered =
+        (preferences.getBool('attirra_remember_me') ?? false) &&
+        rememberedEmail != null &&
+        await _authService.hasAccount(rememberedEmail);
     if (mounted) {
       setState(() {
         _isSignedIn = remembered;
         _showSplash = false;
       });
+      if (!remembered) {
+        await preferences.setBool('attirra_remember_me', false);
+      }
     }
   }
 

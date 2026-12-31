@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/brand_logo.dart';
 import '../widgets/glass_widgets.dart';
+import '../services/local_auth_service.dart';
+import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.onSignedIn});
@@ -20,6 +22,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _rememberMe = true;
   bool _obscurePassword = true;
   bool _submitting = false;
+  final _authService = LocalAuthService();
 
   @override
   void initState() {
@@ -47,13 +50,37 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => _submitting = true);
     try {
-      await widget.onSignedIn(
-        _rememberMe,
-        _emailController.text.trim().toLowerCase(),
+      final email = _emailController.text.trim().toLowerCase();
+      final authenticated = await _authService.authenticate(
+        email: email,
+        password: _passwordController.text,
       );
+      if (!authenticated) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Email or password is incorrect. Create an account if you are new.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      await widget.onSignedIn(_rememberMe, email);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  Future<void> _openSignup() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SignupScreen(
+          onAccountCreated: (email) => widget.onSignedIn(true, email),
+        ),
+      ),
+    );
   }
 
   Future<void> _showForgotPassword() async {
@@ -258,10 +285,18 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 14),
                             Text(
-                              'Local demo mode: this form validates input only and does not verify an account.',
+                              'Local demo only: profiles are stored on this device and are not cloud-secured.',
                               textAlign: TextAlign.center,
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                            const SizedBox(height: 8),
+                            Center(
+                              child: TextButton(
+                                key: const Key('open-signup'),
+                                onPressed: _openSignup,
+                                child: const Text('Create your account'),
+                              ),
                             ),
                           ],
                         ),

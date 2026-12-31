@@ -3,13 +3,54 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/app.dart';
+import 'package:rainwater_calculator/services/local_auth_service.dart';
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('Login validates fields and opens app after valid input', (
+  test('Local auth stores a profile and checks its password hash', () async {
+    final service = LocalAuthService();
+    expect(
+      await service.createAccount(
+        name: 'Asha Rao',
+        email: 'asha@example.com',
+        password: 'Wedding2026',
+        profileImage: 'encoded-photo',
+      ),
+      AccountCreationResult.created,
+    );
+    expect(
+      await service.createAccount(
+        name: 'Asha Rao',
+        email: 'ASHA@example.com',
+        password: 'Wedding2026',
+      ),
+      AccountCreationResult.alreadyExists,
+    );
+    expect(
+      await service.authenticate(
+        email: 'asha@example.com',
+        password: 'Wedding2026',
+      ),
+      isTrue,
+    );
+    expect(
+      await service.authenticate(
+        email: 'asha@example.com',
+        password: 'Incorrect2026',
+      ),
+      isFalse,
+    );
+    final stored = (await SharedPreferences.getInstance()).getString(
+      'attirra_local_accounts',
+    )!;
+    expect(stored, contains('encoded-photo'));
+    expect(stored, isNot(contains('Wedding2026')));
+  });
+
+  testWidgets('Signup validates inputs and opens app after account creation', (
     tester,
   ) async {
     await tester.pumpWidget(const RainWaterApp());
@@ -17,21 +58,42 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome back'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('sign-in')));
+    await tester.ensureVisible(find.byKey(const Key('open-signup')));
+    await tester.tap(find.byKey(const Key('open-signup')));
     await tester.pumpAndSettle();
-    expect(find.text('Enter your email address.'), findsOneWidget);
-    expect(find.text('Enter your password.'), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('create-account')));
+    await tester.tap(find.byKey(const Key('create-account')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter your name (at least 2 characters).'),
+      findsOneWidget,
+    );
 
+    await tester.enterText(find.byKey(const Key('signup-name')), 'Asha Rao');
     await tester.enterText(
-      find.byKey(const Key('login-email')),
+      find.byKey(const Key('signup-email')),
       'planner@example.com',
     );
     await tester.enterText(
-      find.byKey(const Key('login-password')),
+      find.byKey(const Key('signup-password')),
       'Wedding2026',
     );
-    await tester.tap(find.byKey(const Key('sign-in')));
+    await tester.enterText(
+      find.byKey(const Key('signup-confirm-password')),
+      'Wedding2025',
+    );
+    await tester.ensureVisible(find.byKey(const Key('create-account')));
+    await tester.tap(find.byKey(const Key('create-account')));
+    await tester.pumpAndSettle();
+    expect(find.text('Passwords do not match.'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('signup-confirm-password')),
+      'Wedding2026',
+    );
+    await tester.ensureVisible(find.byKey(const Key('create-account')));
+    await tester.tap(find.byKey(const Key('create-account')));
     await tester.pumpAndSettle();
 
     expect(find.text('Attirra'), findsOneWidget);
@@ -43,6 +105,21 @@ void main() {
     expect(
       preferences.getString('attirra_remembered_email'),
       'planner@example.com',
+    );
+    final authService = LocalAuthService();
+    expect(
+      await authService.authenticate(
+        email: 'planner@example.com',
+        password: 'Wedding2026',
+      ),
+      isTrue,
+    );
+    expect(
+      await authService.authenticate(
+        email: 'planner@example.com',
+        password: 'WrongPass1',
+      ),
+      isFalse,
     );
   });
 
@@ -60,12 +137,16 @@ void main() {
   });
 
   testWidgets('Remember me can be disabled', (tester) async {
+    await LocalAuthService().createAccount(
+      name: 'Planner',
+      email: 'planner@example.com',
+      password: 'Wedding2026',
+    );
     await tester.pumpWidget(const RainWaterApp());
     await tester.pump(const Duration(milliseconds: 2200));
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('remember-me')));
     await tester.enterText(
       find.byKey(const Key('login-email')),
       'planner@example.com',
@@ -74,6 +155,7 @@ void main() {
       find.byKey(const Key('login-password')),
       'Wedding2026',
     );
+    await tester.tap(find.byKey(const Key('remember-me')));
     await tester.tap(find.byKey(const Key('sign-in')));
     await tester.pumpAndSettle();
 
