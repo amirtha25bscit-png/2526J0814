@@ -210,6 +210,10 @@ class _VisitListScreenState extends State<VisitListScreen> {
                       _updateVisit(visit.copyWith(isFavorite: value)),
                   onStatusChanged: (status) =>
                       _updateVisit(visit.copyWith(status: status)),
+                  onImportanceChanged: (importance) =>
+                      _updateVisit(visit.copyWith(importance: importance)),
+                  onChecklistChanged: (checklist) =>
+                      _updateVisit(visit.copyWith(checklist: checklist)),
                 ),
                 const SizedBox(height: 10),
               ],
@@ -227,6 +231,8 @@ class _VisitCard extends StatelessWidget {
     required this.onDelete,
     required this.onFavoriteChanged,
     required this.onStatusChanged,
+    required this.onImportanceChanged,
+    required this.onChecklistChanged,
   });
 
   final WeddingVisit visit;
@@ -234,6 +240,8 @@ class _VisitCard extends StatelessWidget {
   final VoidCallback onDelete;
   final ValueChanged<bool> onFavoriteChanged;
   final ValueChanged<VisitStatus> onStatusChanged;
+  final ValueChanged<VisitImportance> onImportanceChanged;
+  final ValueChanged<List<VisitChecklistItem>> onChecklistChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -313,6 +321,22 @@ class _VisitCard extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(Icons.place_outlined, size: 17, color: colors.primary),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  visit.location.isEmpty ? 'Location not set' : visit.location,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: colors.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
           if (visit.notes.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
@@ -322,6 +346,59 @@ class _VisitCard extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: colors.onSurfaceVariant, height: 1.35),
             ),
+          ],
+          const SizedBox(height: 10),
+          DropdownButtonFormField<VisitImportance>(
+            key: Key('visit-importance-${visit.id}'),
+            initialValue: visit.importance,
+            decoration: const InputDecoration(
+              labelText: 'Importance',
+              isDense: true,
+              prefixIcon: Icon(Icons.priority_high_rounded),
+            ),
+            items: VisitImportance.values
+                .map(
+                  (importance) => DropdownMenuItem(
+                    value: importance,
+                    child: Text(importance.label),
+                  ),
+                )
+                .toList(),
+            onChanged: (importance) {
+              if (importance != null) onImportanceChanged(importance);
+            },
+          ),
+          if (visit.checklist.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Checklist · ${visit.checklist.where((item) => item.isDone).length}/${visit.checklist.length}',
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            for (final item in visit.checklist)
+              CheckboxListTile(
+                key: Key('visit-checklist-${visit.id}-${item.id}'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: item.isDone,
+                title: Text(
+                  item.label,
+                  style: item.isDone
+                      ? const TextStyle(decoration: TextDecoration.lineThrough)
+                      : null,
+                ),
+                onChanged: (value) {
+                  final updated = visit.checklist
+                      .map(
+                        (candidate) => candidate.id == item.id
+                            ? candidate.copyWith(isDone: value ?? false)
+                            : candidate,
+                      )
+                      .toList();
+                  onChecklistChanged(updated);
+                },
+              ),
           ],
           const SizedBox(height: 10),
           DropdownButtonFormField<VisitStatus>(
@@ -380,9 +457,12 @@ class _VisitEditorDialog extends StatefulWidget {
 class _VisitEditorDialogState extends State<_VisitEditorDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _placeController;
+  late final TextEditingController _locationController;
   late final TextEditingController _notesController;
+  late final TextEditingController _checklistController;
   late DateTime _date;
   late VisitStatus _status;
+  late VisitImportance _importance;
   late bool _isFavorite;
 
   @override
@@ -390,16 +470,23 @@ class _VisitEditorDialogState extends State<_VisitEditorDialog> {
     super.initState();
     final visit = widget.visit;
     _placeController = TextEditingController(text: visit?.place ?? '');
+    _locationController = TextEditingController(text: visit?.location ?? '');
     _notesController = TextEditingController(text: visit?.notes ?? '');
+    _checklistController = TextEditingController(
+      text: visit?.checklist.map((item) => item.label).join('\n') ?? '',
+    );
     _date = visit?.date ?? DateTime.now();
     _status = visit?.status ?? VisitStatus.planned;
+    _importance = visit?.importance ?? VisitImportance.normal;
     _isFavorite = visit?.isFavorite ?? false;
   }
 
   @override
   void dispose() {
     _placeController.dispose();
+    _locationController.dispose();
     _notesController.dispose();
+    _checklistController.dispose();
     super.dispose();
   }
 
@@ -416,6 +503,33 @@ class _VisitEditorDialogState extends State<_VisitEditorDialog> {
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     final previous = widget.visit;
+    final oldChecklist = previous?.checklist ?? const <VisitChecklistItem>[];
+    final checklistLines = _checklistController.text
+        .split('\n')
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList();
+    final usedIds = <String>{};
+    final checklist = <VisitChecklistItem>[];
+    for (final entry in checklistLines.asMap().entries) {
+      final matches = oldChecklist
+          .where(
+            (item) => item.label == entry.value && !usedIds.contains(item.id),
+          )
+          .toList();
+      final existing = matches.isEmpty ? null : matches.first;
+      final id =
+          existing?.id ??
+          '${DateTime.now().microsecondsSinceEpoch}-${entry.key}';
+      usedIds.add(id);
+      checklist.add(
+        VisitChecklistItem(
+          id: id,
+          label: entry.value,
+          isDone: existing?.isDone ?? false,
+        ),
+      );
+    }
     Navigator.pop(
       context,
       WeddingVisit(
@@ -425,6 +539,9 @@ class _VisitEditorDialogState extends State<_VisitEditorDialog> {
         notes: _notesController.text.trim(),
         isFavorite: _isFavorite,
         status: _status,
+        location: _locationController.text.trim(),
+        importance: _importance,
+        checklist: checklist,
       ),
     );
   }
@@ -457,6 +574,17 @@ class _VisitEditorDialogState extends State<_VisitEditorDialog> {
                     }
                     return null;
                   },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const Key('visit-location'),
+                  controller: _locationController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Location',
+                    hintText: 'Address or area',
+                    prefixIcon: Icon(Icons.place_outlined),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
@@ -497,6 +625,41 @@ class _VisitEditorDialogState extends State<_VisitEditorDialog> {
                   onChanged: (status) {
                     if (status != null) setState(() => _status = status);
                   },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<VisitImportance>(
+                  key: const Key('visit-editor-importance'),
+                  initialValue: _importance,
+                  decoration: const InputDecoration(
+                    labelText: 'Importance',
+                    prefixIcon: Icon(Icons.priority_high_rounded),
+                  ),
+                  items: VisitImportance.values
+                      .map(
+                        (importance) => DropdownMenuItem(
+                          value: importance,
+                          child: Text(importance.label),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (importance) {
+                    if (importance != null) {
+                      setState(() => _importance = importance);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const Key('visit-checklist-input'),
+                  controller: _checklistController,
+                  maxLines: 3,
+                  maxLength: 300,
+                  decoration: const InputDecoration(
+                    labelText: 'Checklist',
+                    hintText: 'One item per line',
+                    alignLabelWithHint: true,
+                    prefixIcon: Icon(Icons.checklist_rounded),
+                  ),
                 ),
                 SwitchListTile(
                   key: const Key('visit-favorite'),

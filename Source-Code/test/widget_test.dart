@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -338,6 +340,15 @@ void main() {
       notes: 'Ask about custom fitting',
       isFavorite: true,
       status: VisitStatus.planned,
+      location: 'Old Town, Studio 4',
+      importance: VisitImportance.high,
+      checklist: const [
+        VisitChecklistItem(
+          id: 'bring-reference',
+          label: 'Bring reference photos',
+          isDone: false,
+        ),
+      ],
     );
 
     await service.save(visit);
@@ -348,11 +359,30 @@ void main() {
     expect(loaded.single.notes, 'Ask about custom fitting');
     expect(loaded.single.isFavorite, isTrue);
     expect(loaded.single.status, VisitStatus.planned);
+    expect(loaded.single.location, 'Old Town, Studio 4');
+    expect(loaded.single.importance, VisitImportance.high);
+    expect(loaded.single.checklist.single.label, 'Bring reference photos');
 
     await service.save(visit.copyWith(status: VisitStatus.visited));
     expect((await service.load()).single.status, VisitStatus.visited);
     await service.delete(visit.id);
     expect(await service.load(), isEmpty);
+
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setStringList('attirra_wedding_visits', [
+      jsonEncode({
+        'id': 'legacy',
+        'place': 'Old saved place',
+        'date': DateTime(2027, 4, 1).toIso8601String(),
+        'notes': '',
+        'isFavorite': false,
+        'status': 'planned',
+      }),
+    ]);
+    final legacy = (await service.load()).single;
+    expect(legacy.location, isEmpty);
+    expect(legacy.importance, VisitImportance.normal);
+    expect(legacy.checklist, isEmpty);
   });
 
   testWidgets('Visit list creates and updates a saved visit', (tester) async {
@@ -389,17 +419,48 @@ void main() {
       find.byKey(const Key('visit-notes')),
       'Ask about a custom fitting',
     );
+    await tester.enterText(
+      find.byKey(const Key('visit-location')),
+      'Old Town, Studio 4',
+    );
+    await tester.enterText(
+      find.byKey(const Key('visit-checklist-input')),
+      'Bring reference photos\nAsk about fabric',
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('visit-editor-importance')),
+    );
+    await tester.tap(find.byKey(const Key('visit-editor-importance')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('High').last);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('save-visit')));
     await tester.tap(find.byKey(const Key('save-visit')));
     await tester.pumpAndSettle();
     expect(find.text('Heritage Atelier'), findsOneWidget);
     expect(find.text('Ask about a custom fitting'), findsOneWidget);
+    expect(find.text('Old Town, Studio 4'), findsOneWidget);
+    expect(find.text('Bring reference photos'), findsOneWidget);
 
     final visits = await VisitService().load();
     expect(visits, hasLength(1));
     final visit = visits.single;
+    expect(visit.importance, VisitImportance.high);
+    expect(visit.checklist, hasLength(2));
     await tester.tap(find.byKey(Key('favorite-visit-${visit.id}')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(
+        Key('visit-checklist-${visit.id}-${visit.checklist.first.id}'),
+      ),
+    );
+    await tester.tap(
+      find.byKey(
+        Key('visit-checklist-${visit.id}-${visit.checklist.first.id}'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(Key('visit-status-${visit.id}')));
     await tester.tap(find.byKey(Key('visit-status-${visit.id}')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Visited').last);
@@ -408,6 +469,7 @@ void main() {
     final updated = (await VisitService().load()).single;
     expect(updated.isFavorite, isTrue);
     expect(updated.status, VisitStatus.visited);
+    expect(updated.checklist.first.isDone, isTrue);
     expect(preferences.getStringList('attirra_wedding_visits'), isNotEmpty);
   });
 }
