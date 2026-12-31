@@ -163,4 +163,42 @@ void main() {
     expect(preferences.getBool('attirra_remember_me'), isFalse);
     expect(preferences.getString('attirra_remembered_email'), isNull);
   });
+
+  testWidgets(
+    'Remembered session restores and logout clears only the session',
+    (tester) async {
+      final authService = LocalAuthService();
+      await authService.createAccount(
+        name: 'Planner',
+        email: 'planner@example.com',
+        password: 'Wedding2026',
+      );
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool('attirra_remember_me', true);
+      await preferences.setString(
+        'attirra_remembered_email',
+        'planner@example.com',
+      );
+
+      await tester.pumpWidget(const RainWaterApp());
+      await tester.pump(const Duration(milliseconds: 2200));
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+      expect(find.text('Planner'), findsOneWidget);
+      expect(find.byKey(const Key('login-email')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('account-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('logout-menu-item')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign out?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('confirm-logout')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(preferences.getBool('attirra_remember_me'), isFalse);
+      expect(preferences.getString('attirra_remembered_email'), isNull);
+      expect(await authService.hasAccount('planner@example.com'), isTrue);
+    },
+  );
 }

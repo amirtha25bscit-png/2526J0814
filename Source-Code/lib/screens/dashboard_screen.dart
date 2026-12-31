@@ -4,9 +4,14 @@ import '../widgets/glass_widgets.dart';
 import '../widgets/brand_logo.dart';
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key, required this.onPlan});
+  const DashboardScreen({
+    super.key,
+    required this.onPlan,
+    required this.onLogout,
+  });
 
   final VoidCallback onPlan;
+  final Future<void> Function() onLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +48,49 @@ class DashboardScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                const AttirraLogo(size: 44, compact: true),
+                PopupMenuButton<String>(
+                  key: const Key('account-menu'),
+                  tooltip: 'Account actions',
+                  icon: const AttirraLogo(size: 44, compact: true),
+                  onSelected: (action) async {
+                    if (action != 'logout') return;
+                    final shouldLogout = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('Sign out?'),
+                        content: const Text(
+                          'This clears the remembered session on this device. Your local profile and plans will remain saved.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, false),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            key: const Key('confirm-logout'),
+                            onPressed: () => Navigator.pop(dialogContext, true),
+                            child: const Text('Sign out'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (shouldLogout == true) await onLogout();
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      key: Key('logout-menu-item'),
+                      value: 'logout',
+                      child: Row(
+                        children: [
+                          Icon(Icons.logout_rounded),
+                          SizedBox(width: 10),
+                          Text('Sign out'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
             const SizedBox(height: 24),

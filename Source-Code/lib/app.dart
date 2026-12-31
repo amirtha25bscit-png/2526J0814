@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/calculator_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/login_screen.dart';
+import 'services/auth_session_service.dart';
 import 'services/local_auth_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/brand_logo.dart';
@@ -21,6 +21,7 @@ class _RainWaterAppState extends State<RainWaterApp> {
   bool _showSplash = true;
   bool _isSignedIn = false;
   final _authService = LocalAuthService();
+  final _sessionService = AuthSessionService();
 
   @override
   void initState() {
@@ -30,32 +31,25 @@ class _RainWaterAppState extends State<RainWaterApp> {
 
   Future<void> _finishSplash() async {
     await Future<void>.delayed(const Duration(milliseconds: 2200));
-    final preferences = await SharedPreferences.getInstance();
-    final rememberedEmail = preferences.getString('attirra_remembered_email');
-    final remembered =
-        (preferences.getBool('attirra_remember_me') ?? false) &&
-        rememberedEmail != null &&
-        await _authService.hasAccount(rememberedEmail);
+    final rememberedEmail = await _sessionService.restoreRememberedEmail(
+      _authService,
+    );
     if (mounted) {
       setState(() {
-        _isSignedIn = remembered;
+        _isSignedIn = rememberedEmail != null;
         _showSplash = false;
       });
-      if (!remembered) {
-        await preferences.setBool('attirra_remember_me', false);
-      }
     }
   }
 
   Future<void> _signIn(bool rememberMe, String email) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setBool('attirra_remember_me', rememberMe);
-    if (rememberMe) {
-      await preferences.setString('attirra_remembered_email', email);
-    } else {
-      await preferences.remove('attirra_remembered_email');
-    }
+    await _sessionService.save(email, rememberMe: rememberMe);
     if (mounted) setState(() => _isSignedIn = true);
+  }
+
+  Future<void> _signOut() async {
+    await _sessionService.clear();
+    if (mounted) setState(() => _isSignedIn = false);
   }
 
   @override
@@ -73,7 +67,7 @@ class _RainWaterAppState extends State<RainWaterApp> {
         child: _showSplash
             ? const AttirraSplash(key: ValueKey('splash'))
             : _isSignedIn
-            ? const AttirraAppShell(key: ValueKey('app'))
+            ? AttirraAppShell(key: const ValueKey('app'), onLogout: _signOut)
             : LoginScreen(key: const ValueKey('login'), onSignedIn: _signIn),
       ),
     );
@@ -183,7 +177,9 @@ class _AttirraSplashState extends State<AttirraSplash>
 }
 
 class AttirraAppShell extends StatefulWidget {
-  const AttirraAppShell({super.key});
+  const AttirraAppShell({super.key, required this.onLogout});
+
+  final Future<void> Function() onLogout;
 
   @override
   State<AttirraAppShell> createState() => _AttirraAppShellState();
@@ -197,7 +193,10 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
   @override
   Widget build(BuildContext context) {
     final destinations = <Widget>[
-      DashboardScreen(onPlan: () => setState(() => _selectedIndex = 1)),
+      DashboardScreen(
+        onPlan: () => setState(() => _selectedIndex = 1),
+        onLogout: widget.onLogout,
+      ),
       const CalculatorScreen(),
       HistoryScreen(key: _lookbookKey),
       const GuideScreen(),
