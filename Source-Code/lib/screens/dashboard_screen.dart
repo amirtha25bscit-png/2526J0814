@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/dashboard_progress_service.dart';
 import '../widgets/brand_logo.dart';
 import '../widgets/glass_widgets.dart';
 
@@ -25,10 +26,10 @@ class DashboardScreen extends StatefulWidget {
   final Future<void> Function() onLogout;
 
   @override
-  State<DashboardScreen> createState() => _DashboardScreenState();
+  DashboardScreenState createState() => DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class DashboardScreenState extends State<DashboardScreen> {
   static const _progressKey = 'attirra_dashboard_progress';
   static const _milestones = [
     'Choose your celebration direction',
@@ -38,6 +39,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   ];
 
   Set<String> _completed = {};
+  DashboardProgressSnapshot? _statistics;
+  Object? _statisticsError;
+  bool _statisticsLoading = true;
 
   @override
   void initState() {
@@ -45,10 +49,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _loadProgress();
   }
 
+  Future<void> refresh() => _loadProgress();
+
   Future<void> _loadProgress() async {
-    final preferences = await SharedPreferences.getInstance();
-    final saved = preferences.getStringList(_progressKey) ?? [];
-    if (mounted) setState(() => _completed = saved.toSet());
+    setState(() {
+      _statisticsLoading = true;
+      _statisticsError = null;
+    });
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = preferences.getStringList(_progressKey) ?? [];
+      final statistics = await DashboardProgressService().load();
+      if (mounted) {
+        setState(() {
+          _completed = saved.toSet();
+          _statistics = statistics;
+          _statisticsLoading = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _statisticsError = error;
+          _statisticsLoading = false;
+        });
+      }
+    }
   }
 
   Future<void> _toggleMilestone(int index, bool value) async {
@@ -277,6 +303,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 16),
+            _completionStatistics(),
             const SizedBox(height: 20),
             Text(
               'Your Attirra toolkit',
@@ -365,6 +393,150 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _completionStatistics() {
+    final statistics = _statistics;
+    if (_statisticsLoading) {
+      return const GlassContainer(
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_statisticsError != null || statistics == null) {
+      return GlassContainer(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Could not load completion statistics.'),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              key: const Key('refresh-dashboard-statistics'),
+              onPressed: refresh,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try again'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final milestoneValue = statistics.weddingMilestones == 0
+        ? 'No tasks'
+        : '${statistics.completedWeddingMilestones} / ${statistics.weddingMilestones} done';
+    final stats = <(IconData, String, String)>[
+      (
+        Icons.event_available_outlined,
+        'Wedding plan',
+        statistics.hasWeddingPlan ? 'Saved' : 'Not started',
+      ),
+      (Icons.flag_outlined, 'Plan milestones', milestoneValue),
+      (
+        Icons.auto_awesome_outlined,
+        'Outfit look',
+        statistics.hasSavedOutfit ? 'Saved' : 'Not started',
+      ),
+      (
+        Icons.event_note_outlined,
+        'Visits completed',
+        '${statistics.completedVisits} / ${statistics.totalVisits}',
+      ),
+      (
+        Icons.checklist_rounded,
+        'Visit checklist',
+        '${statistics.completedVisitChecklistItems} / ${statistics.totalVisitChecklistItems}',
+      ),
+      (
+        Icons.palette_outlined,
+        'Favorite palettes',
+        '${statistics.favoritePalettes} saved',
+      ),
+      (
+        Icons.bookmark_border_rounded,
+        'Culture bookmarks',
+        '${statistics.bookmarkedTraditions} saved',
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Completion statistics',
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 660 ? 3 : 2;
+            return GridView.count(
+              crossAxisCount: columns,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: columns == 3 ? 1.55 : 1.45,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                for (final (icon, label, value) in stats)
+                  _ProgressStatCard(
+                    key: Key(
+                      'dashboard-stat-${label.toLowerCase().replaceAll(' ', '-')}',
+                    ),
+                    icon: icon,
+                    label: label,
+                    value: value,
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _ProgressStatCard extends StatelessWidget {
+  const _ProgressStatCard({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return GlassContainer(
+      radius: 18,
+      padding: const EdgeInsets.all(13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: primary),
+          const Spacer(),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ],
       ),
     );
   }

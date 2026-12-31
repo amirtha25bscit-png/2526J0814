@@ -189,6 +189,8 @@ class AttirraAppShell extends StatefulWidget {
 }
 
 class _AttirraAppShellState extends State<AttirraAppShell> {
+  final GlobalKey<DashboardScreenState> _dashboardKey =
+      GlobalKey<DashboardScreenState>();
   final GlobalKey<HistoryScreenState> _lookbookKey =
       GlobalKey<HistoryScreenState>();
   int _selectedIndex = 0;
@@ -197,13 +199,15 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
   Widget build(BuildContext context) {
     final destinations = <Widget>[
       DashboardScreen(
+        key: _dashboardKey,
         onPlanner: () => setState(() => _selectedIndex = 1),
-        onOutfitBuilder: () {
-          Navigator.of(context).push(
+        onOutfitBuilder: () async {
+          await Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const OutfitBuilderScreen(),
             ),
           );
+          await _dashboardKey.currentState?.refresh();
         },
         onLookbook: () {
           setState(() => _selectedIndex = 2);
@@ -255,6 +259,9 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               onDestinationSelected: (index) {
                 setState(() => _selectedIndex = index);
+                if (index == 0) {
+                  _dashboardKey.currentState?.refresh();
+                }
                 if (index == 2) {
                   _lookbookKey.currentState?.refresh();
                 }
