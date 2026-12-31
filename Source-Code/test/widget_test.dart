@@ -249,6 +249,57 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('feature-culture')));
     await tester.tap(find.byKey(const Key('feature-culture')));
     await tester.pumpAndSettle();
-    expect(find.text('Culture guide'), findsOneWidget);
+    expect(find.text('Explore culture'), findsOneWidget);
+  });
+
+  testWidgets('Culture explore searches, filters, and saves bookmarks', (
+    tester,
+  ) async {
+    await LocalAuthService().createAccount(
+      name: 'Planner',
+      email: 'planner@example.com',
+      password: 'Wedding2026',
+    );
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('attirra_remember_me', true);
+    await preferences.setString(
+      'attirra_remembered_email',
+      'planner@example.com',
+    );
+
+    await tester.pumpWidget(const RainWaterApp());
+    await tester.pump(const Duration(milliseconds: 2200));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Culture'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('culture-search')), 'uchikake');
+    await tester.pumpAndSettle();
+    expect(find.text('Uchikake'), findsOneWidget);
+    expect(find.text('Hanbok'), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('culture-search')), '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('culture-filter-east-asia')));
+    await tester.pumpAndSettle();
+    expect(find.text('Uchikake'), findsOneWidget);
+    expect(find.text('Hanbok'), findsOneWidget);
+    expect(find.text('Kente cloth'), findsNothing);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('bookmark-japan-uchikake')),
+    );
+    await tester.tap(find.byKey(const Key('bookmark-japan-uchikake')));
+    await tester.pumpAndSettle();
+    expect(preferences.getStringList('attirra_culture_bookmarks'), [
+      'japan-uchikake',
+    ]);
+
+    await tester.ensureVisible(find.byKey(const Key('saved-only-filter')));
+    await tester.tap(find.byKey(const Key('saved-only-filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Uchikake'), findsOneWidget);
+    expect(find.text('Hanbok'), findsNothing);
   });
 }
