@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/activities_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
@@ -210,6 +211,11 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
         },
         onVisits: () => setState(() => _selectedIndex = 3),
         onCulture: () => setState(() => _selectedIndex = 4),
+        onActivities: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const ActivitiesScreen()),
+          );
+        },
         onLogout: widget.onLogout,
       ),
       const WeddingPlannerScreen(),

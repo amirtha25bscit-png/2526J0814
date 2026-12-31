@@ -12,6 +12,7 @@ class DashboardScreen extends StatefulWidget {
     required this.onLookbook,
     required this.onVisits,
     required this.onCulture,
+    required this.onActivities,
     required this.onLogout,
   });
 
@@ -20,6 +21,7 @@ class DashboardScreen extends StatefulWidget {
   final VoidCallback onLookbook;
   final VoidCallback onVisits;
   final VoidCallback onCulture;
+  final VoidCallback onActivities;
   final Future<void> Function() onLogout;
 
   @override
@@ -330,6 +332,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     title: 'Visit list',
                     subtitle: 'Track appointments',
                     onTap: widget.onVisits,
+                  ),
+                  _FeatureShortcut(
+                    key: const Key('feature-activities'),
+                    icon: Icons.sports_esports_outlined,
+                    title: 'Wedding activities',
+                    subtitle: 'Play quick learning games',
+                    onTap: widget.onActivities,
                   ),
                 ];
                 if (columns == 1) {
