@@ -7,6 +7,7 @@ import 'wedding_plan_service.dart';
 
 class DashboardProgressSnapshot {
   const DashboardProgressSnapshot({
+    required this.completedDashboardTasks,
     required this.hasWeddingPlan,
     required this.completedWeddingMilestones,
     required this.weddingMilestones,
@@ -19,6 +20,7 @@ class DashboardProgressSnapshot {
     required this.bookmarkedTraditions,
   });
 
+  final int completedDashboardTasks;
   final bool hasWeddingPlan;
   final int completedWeddingMilestones;
   final int weddingMilestones;
@@ -33,6 +35,8 @@ class DashboardProgressSnapshot {
 
 class DashboardProgressService {
   static const _cultureBookmarksKey = 'attirra_culture_bookmarks';
+  static const _dashboardProgressKey = 'attirra_dashboard_progress';
+  static const _dashboardTaskCount = 4;
 
   Future<DashboardProgressSnapshot> load() async {
     final plan = await WeddingPlanService().load();
@@ -44,8 +48,18 @@ class DashboardProgressService {
     final visitChecklistItems = visits
         .expand((visit) => visit.checklist)
         .toList();
+    final completedDashboardTasks =
+        (preferences.getStringList(_dashboardProgressKey) ?? const [])
+            .map(int.tryParse)
+            .where(
+              (index) =>
+                  index != null && index >= 0 && index < _dashboardTaskCount,
+            )
+            .toSet()
+            .length;
 
     return DashboardProgressSnapshot(
+      completedDashboardTasks: completedDashboardTasks,
       hasWeddingPlan: plan != null,
       completedWeddingMilestones:
           plan?.milestones.where((milestone) => milestone.isCompleted).length ??

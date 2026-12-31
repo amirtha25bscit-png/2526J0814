@@ -142,6 +142,7 @@ void main() {
             onVisits: () {},
             onCulture: () {},
             onActivities: () {},
+            onProfile: () {},
             onLogout: () async {},
           ),
         ),

@@ -14,6 +14,7 @@ class DashboardScreen extends StatefulWidget {
     required this.onVisits,
     required this.onCulture,
     required this.onActivities,
+    required this.onProfile,
     required this.onLogout,
   });
 
@@ -23,6 +24,7 @@ class DashboardScreen extends StatefulWidget {
   final VoidCallback onVisits;
   final VoidCallback onCulture;
   final VoidCallback onActivities;
+  final VoidCallback onProfile;
   final Future<void> Function() onLogout;
 
   @override
@@ -168,8 +170,20 @@ class DashboardScreenState extends State<DashboardScreen> {
                   icon: const AttirraLogo(size: 44, compact: true),
                   onSelected: (action) {
                     if (action == 'logout') _confirmSignOut();
+                    if (action == 'profile') widget.onProfile();
                   },
                   itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      key: Key('profile-menu-item'),
+                      value: 'profile',
+                      child: Row(
+                        children: [
+                          Icon(Icons.person_outline_rounded),
+                          SizedBox(width: 10),
+                          Text('Profile'),
+                        ],
+                      ),
+                    ),
                     PopupMenuItem(
                       key: Key('logout-menu-item'),
                       value: 'logout',

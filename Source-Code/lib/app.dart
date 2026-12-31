@@ -6,6 +6,7 @@ import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/outfit_builder_screen.dart';
+import 'screens/profile_screen.dart';
 import 'screens/visit_list_screen.dart';
 import 'screens/wedding_planner_screen.dart';
 import 'services/auth_session_service.dart';
@@ -23,6 +24,7 @@ class RainWaterApp extends StatefulWidget {
 class _RainWaterAppState extends State<RainWaterApp> {
   bool _showSplash = true;
   bool _isSignedIn = false;
+  String? _signedInEmail;
   final _authService = LocalAuthService();
   final _sessionService = AuthSessionService();
 
@@ -40,6 +42,7 @@ class _RainWaterAppState extends State<RainWaterApp> {
     if (mounted) {
       setState(() {
         _isSignedIn = rememberedEmail != null;
+        _signedInEmail = rememberedEmail;
         _showSplash = false;
       });
     }
@@ -47,12 +50,22 @@ class _RainWaterAppState extends State<RainWaterApp> {
 
   Future<void> _signIn(bool rememberMe, String email) async {
     await _sessionService.save(email, rememberMe: rememberMe);
-    if (mounted) setState(() => _isSignedIn = true);
+    if (mounted) {
+      setState(() {
+        _signedInEmail = email;
+        _isSignedIn = true;
+      });
+    }
   }
 
   Future<void> _signOut() async {
     await _sessionService.clear();
-    if (mounted) setState(() => _isSignedIn = false);
+    if (mounted) {
+      setState(() {
+        _signedInEmail = null;
+        _isSignedIn = false;
+      });
+    }
   }
 
   @override
@@ -70,7 +83,11 @@ class _RainWaterAppState extends State<RainWaterApp> {
         child: _showSplash
             ? const AttirraSplash(key: ValueKey('splash'))
             : _isSignedIn
-            ? AttirraAppShell(key: const ValueKey('app'), onLogout: _signOut)
+            ? AttirraAppShell(
+                key: const ValueKey('app'),
+                email: _signedInEmail,
+                onLogout: _signOut,
+              )
             : LoginScreen(key: const ValueKey('login'), onSignedIn: _signIn),
       ),
     );
@@ -180,9 +197,10 @@ class _AttirraSplashState extends State<AttirraSplash>
 }
 
 class AttirraAppShell extends StatefulWidget {
-  const AttirraAppShell({super.key, required this.onLogout});
+  const AttirraAppShell({super.key, required this.onLogout, this.email});
 
   final Future<void> Function() onLogout;
+  final String? email;
 
   @override
   State<AttirraAppShell> createState() => _AttirraAppShellState();
@@ -218,6 +236,13 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
         onActivities: () {
           Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const ActivitiesScreen()),
+          );
+        },
+        onProfile: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ProfileScreen(email: widget.email),
+            ),
           );
         },
         onLogout: widget.onLogout,
