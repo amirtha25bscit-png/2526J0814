@@ -1,23 +1,105 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../widgets/glass_widgets.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/glass_widgets.dart';
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
-    required this.onPlan,
+    required this.onPlanner,
+    required this.onLookbook,
+    required this.onCulture,
     required this.onLogout,
   });
 
-  final VoidCallback onPlan;
+  final VoidCallback onPlanner;
+  final VoidCallback onLookbook;
+  final VoidCallback onCulture;
   final Future<void> Function() onLogout;
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  static const _progressKey = 'attirra_dashboard_progress';
+  static const _milestones = [
+    'Choose your celebration direction',
+    'Plan looks for your events',
+    'Save inspiration to your lookbook',
+    'Explore cultural traditions',
+  ];
+
+  Set<String> _completed = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProgress();
+  }
+
+  Future<void> _loadProgress() async {
+    final preferences = await SharedPreferences.getInstance();
+    final saved = preferences.getStringList(_progressKey) ?? [];
+    if (mounted) setState(() => _completed = saved.toSet());
+  }
+
+  Future<void> _toggleMilestone(int index, bool value) async {
+    final key = index.toString();
+    final previous = _completed;
+    final updated = Set<String>.from(_completed);
+    if (value) {
+      updated.add(key);
+    } else {
+      updated.remove(key);
+    }
+
+    setState(() => _completed = updated);
+    final preferences = await SharedPreferences.getInstance();
+    final saved = await preferences.setStringList(
+      _progressKey,
+      updated.toList(),
+    );
+    if (!saved && mounted) {
+      setState(() => _completed = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save your progress.')),
+      );
+    }
+  }
+
+  Future<void> _confirmSignOut() async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text(
+          'This clears the remembered session on this device. Your local profile and plans will remain saved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirm-logout'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (shouldLogout == true) await widget.onLogout();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final width = MediaQuery.sizeOf(context).width;
     final horizontal = width > 700 ? (width - 720) / 2 : 20.0;
+    final completedCount = _completed.length.clamp(0, _milestones.length);
+    final progress = completedCount / _milestones.length;
 
     return AppBackground(
       child: SafeArea(
@@ -41,7 +123,7 @@ class DashboardScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Wedding wardrobe',
+                        'Your wedding wardrobe',
                         style: Theme.of(context).textTheme.titleSmall
                             ?.copyWith(color: colors.onSurfaceVariant),
                       ),
@@ -52,30 +134,8 @@ class DashboardScreen extends StatelessWidget {
                   key: const Key('account-menu'),
                   tooltip: 'Account actions',
                   icon: const AttirraLogo(size: 44, compact: true),
-                  onSelected: (action) async {
-                    if (action != 'logout') return;
-                    final shouldLogout = await showDialog<bool>(
-                      context: context,
-                      builder: (dialogContext) => AlertDialog(
-                        title: const Text('Sign out?'),
-                        content: const Text(
-                          'This clears the remembered session on this device. Your local profile and plans will remain saved.',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.pop(dialogContext, false),
-                            child: const Text('Cancel'),
-                          ),
-                          FilledButton(
-                            key: const Key('confirm-logout'),
-                            onPressed: () => Navigator.pop(dialogContext, true),
-                            child: const Text('Sign out'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (shouldLogout == true) await onLogout();
+                  onSelected: (action) {
+                    if (action == 'logout') _confirmSignOut();
                   },
                   itemBuilder: (context) => const [
                     PopupMenuItem(
@@ -93,7 +153,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             GlassContainer(
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -109,7 +169,7 @@ class DashboardScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      'BRIDAL EDIT',
+                      'YOUR CELEBRATION, CURATED',
                       style: TextStyle(
                         color: colors.primary,
                         fontSize: 11,
@@ -120,13 +180,13 @@ class DashboardScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'Curate the look\nfor every ritual.',
+                    'Every ritual.\nA look that feels like you.',
                     style: Theme.of(context).textTheme.headlineSmall
                         ?.copyWith(fontWeight: FontWeight.w800, height: 1.08),
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Plan cultural wedding attire with clarity and style.',
+                    'Bring your cultural traditions, event plans, and outfit ideas together.',
                     style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: colors.onSurfaceVariant),
                   ),
@@ -134,7 +194,7 @@ class DashboardScreen extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: onPlan,
+                      onPressed: widget.onPlanner,
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(52),
                         shape: RoundedRectangleBorder(
@@ -142,49 +202,137 @@ class DashboardScreen extends StatelessWidget {
                         ),
                       ),
                       icon: const Icon(Icons.auto_awesome_outlined),
-                      label: const Text('Build your wardrobe'),
+                      label: const Text('Continue planning'),
                     ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
+            GlassContainer(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Your planning progress',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      Text(
+                        '$completedCount of ${_milestones.length}',
+                        style: TextStyle(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    'A personal checklist, saved on this device.',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      key: const Key('planning-progress'),
+                      value: progress,
+                      minHeight: 8,
+                      backgroundColor: colors.primary.withValues(alpha: 0.10),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${(progress * 100).round()}% complete',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (var index = 0; index < _milestones.length; index++)
+                    CheckboxListTile(
+                      key: Key('dashboard-progress-$index'),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _completed.contains(index.toString()),
+                      title: Text(_milestones[index]),
+                      onChanged: (value) =>
+                          _toggleMilestone(index, value ?? false),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Your Attirra toolkit',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Jump back into any part of your plan.',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: colors.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {
-                final cards = [
-                  const _QuickMetric(
-                    icon: Icons.temple_hindu_outlined,
-                    title: 'Ceremony',
-                    value: '4',
-                  ),
-                  const _QuickMetric(
-                    icon: Icons.palette_outlined,
-                    title: 'Colours',
-                    value: '8',
-                  ),
-                  const _QuickMetric(
+                final columns = constraints.maxWidth >= 660
+                    ? 3
+                    : constraints.maxWidth >= 440
+                    ? 2
+                    : 1;
+                final features = [
+                  _FeatureShortcut(
+                    key: const Key('feature-planner'),
                     icon: Icons.checkroom_outlined,
-                    title: 'Outfits',
-                    value: '6',
+                    title: 'Wardrobe planner',
+                    subtitle: 'Build looks by event',
+                    onTap: widget.onPlanner,
+                  ),
+                  _FeatureShortcut(
+                    key: const Key('feature-lookbook'),
+                    icon: Icons.favorite_border_rounded,
+                    title: 'Lookbook',
+                    subtitle: 'Save outfit inspiration',
+                    onTap: widget.onLookbook,
+                  ),
+                  _FeatureShortcut(
+                    key: const Key('feature-culture'),
+                    icon: Icons.explore_outlined,
+                    title: 'Culture guide',
+                    subtitle: 'Explore traditions',
+                    onTap: widget.onCulture,
                   ),
                 ];
-                if (constraints.maxWidth < 520) {
+                if (columns == 1) {
                   return Column(
                     children: [
-                      for (var i = 0; i < cards.length; i++) ...[
-                        cards[i],
-                        if (i != cards.length - 1) const SizedBox(height: 10),
+                      for (var index = 0; index < features.length; index++) ...[
+                        features[index],
+                        if (index != features.length - 1)
+                          const SizedBox(height: 10),
                       ],
                     ],
                   );
                 }
-                return Row(
-                  children: [
-                    for (var i = 0; i < cards.length; i++) ...[
-                      Expanded(child: cards[i]),
-                      if (i != cards.length - 1) const SizedBox(width: 10),
-                    ],
-                  ],
+                return GridView.count(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: columns == 3 ? 1.65 : 2.45,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: features,
                 );
               },
             ),
@@ -195,40 +343,70 @@ class DashboardScreen extends StatelessWidget {
   }
 }
 
-class _QuickMetric extends StatelessWidget {
-  const _QuickMetric({
+class _FeatureShortcut extends StatelessWidget {
+  const _FeatureShortcut({
+    super.key,
     required this.icon,
     required this.title,
-    required this.value,
+    required this.subtitle,
+    required this.onTap,
   });
 
   final IconData icon;
   final String title;
-  final String value;
+  final String subtitle;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GlassContainer(
-      radius: 20,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-      child: Row(
-        children: [
-          Icon(icon, size: 21, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
+    final primary = Theme.of(context).colorScheme.primary;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: GlassContainer(
+          radius: 20,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(icon, color: primary, size: 21),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios_rounded, color: primary, size: 14),
+            ],
           ),
-          Text(
-            value,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

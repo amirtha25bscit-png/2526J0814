@@ -1,5 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/app.dart';
@@ -201,4 +201,54 @@ void main() {
       expect(await authService.hasAccount('planner@example.com'), isTrue);
     },
   );
+
+  testWidgets('Home progress saves and feature cards open their screens', (
+    tester,
+  ) async {
+    await LocalAuthService().createAccount(
+      name: 'Planner',
+      email: 'planner@example.com',
+      password: 'Wedding2026',
+    );
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('attirra_remember_me', true);
+    await preferences.setString(
+      'attirra_remembered_email',
+      'planner@example.com',
+    );
+
+    await tester.pumpWidget(const RainWaterApp());
+    await tester.pump(const Duration(milliseconds: 2200));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    expect(find.text('Your planning progress'), findsOneWidget);
+    expect(find.text('0 of 4'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('dashboard-progress-0')));
+    await tester.tap(find.byKey(const Key('dashboard-progress-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 4'), findsOneWidget);
+    expect(preferences.getStringList('attirra_dashboard_progress'), ['0']);
+
+    await tester.ensureVisible(find.byKey(const Key('feature-planner')));
+    await tester.tap(find.byKey(const Key('feature-planner')));
+    await tester.pumpAndSettle();
+    expect(find.text('Wardrobe planner'), findsOneWidget);
+
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('feature-lookbook')));
+    await tester.tap(find.byKey(const Key('feature-lookbook')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lookbook'), findsNWidgets(2));
+
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('feature-culture')));
+    await tester.tap(find.byKey(const Key('feature-culture')));
+    await tester.pumpAndSettle();
+    expect(find.text('Culture guide'), findsOneWidget);
+  });
 }

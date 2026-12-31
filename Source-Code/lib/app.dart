@@ -194,7 +194,12 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
   Widget build(BuildContext context) {
     final destinations = <Widget>[
       DashboardScreen(
-        onPlan: () => setState(() => _selectedIndex = 1),
+        onPlanner: () => setState(() => _selectedIndex = 1),
+        onLookbook: () {
+          setState(() => _selectedIndex = 2);
+          _lookbookKey.currentState?.refresh();
+        },
+        onCulture: () => setState(() => _selectedIndex = 3),
         onLogout: widget.onLogout,
       ),
       const CalculatorScreen(),
