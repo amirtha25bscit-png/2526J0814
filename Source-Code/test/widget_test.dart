@@ -487,6 +487,14 @@ void main() {
         palette: 'Emerald & gold',
         budget: 125000,
         events: const ['Wedding ceremony', 'Reception'],
+        milestones: [
+          WeddingMilestone(
+            title: 'Choose ceremony outfit',
+            dueDate: DateTime(2027, 8, 1),
+            priority: WeddingMilestonePriority.high,
+            isCompleted: true,
+          ),
+        ],
       );
 
       await service.save(plan);
@@ -496,8 +504,30 @@ void main() {
       expect(loaded?.palette, 'Emerald & gold');
       expect(loaded?.budget, 125000);
       expect(loaded?.events, ['Wedding ceremony', 'Reception']);
+      expect(loaded?.milestones.single.title, 'Choose ceremony outfit');
+      expect(loaded?.milestones.single.priority, WeddingMilestonePriority.high);
+      expect(loaded?.milestones.single.isCompleted, isTrue);
     },
   );
+
+  test('Older wedding plans load without milestones', () async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      'attirra_wedding_plan',
+      jsonEncode({
+        'weddingDate': DateTime(2027, 11, 6).toIso8601String(),
+        'culture': 'South Asian',
+        'role': 'Bride',
+        'attire': 'Sari',
+        'palette': 'Emerald & gold',
+        'budget': 125000,
+        'events': ['Wedding ceremony'],
+      }),
+    );
+
+    final loaded = await WeddingPlanService().load();
+    expect(loaded?.milestones, isEmpty);
+  });
 
   testWidgets('Wedding planner validates and saves the planning details', (
     tester,
@@ -554,6 +584,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Emerald & gold').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-plan-milestone')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('milestone-title')),
+      'Choose ceremony outfit',
+    );
+    await tester.tap(find.byKey(const Key('milestone-priority')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('High').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-plan-milestone')));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose ceremony outfit'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('milestone-completion')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save-wedding-plan')));
     await tester.pumpAndSettle();
 
@@ -563,5 +609,8 @@ void main() {
     expect(saved.palette, 'Emerald & gold');
     expect(saved.budget, 125000);
     expect(saved.events, contains('Wedding ceremony'));
+    expect(saved.milestones.single.title, 'Choose ceremony outfit');
+    expect(saved.milestones.single.priority, WeddingMilestonePriority.high);
+    expect(saved.milestones.single.isCompleted, isTrue);
   });
 }

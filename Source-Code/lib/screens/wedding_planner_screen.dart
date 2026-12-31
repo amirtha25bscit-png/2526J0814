@@ -20,6 +20,7 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
   String _attire = 'Lehenga choli';
   String _palette = 'Royal blue';
   final Set<String> _selectedEvents = {'Mehendi', 'Wedding ceremony'};
+  final List<WeddingMilestone> _milestones = [];
   DateTime? _weddingDate;
   WeddingPlan? _savedPlan;
   String? _error;
@@ -86,6 +87,9 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
         _selectedEvents
           ..clear()
           ..addAll(plan.events);
+        _milestones
+          ..clear()
+          ..addAll(plan.milestones);
         _weddingDate = plan.weddingDate;
         _budgetController.text = plan.budget.toStringAsFixed(2);
         _savedPlan = plan;
@@ -112,6 +116,17 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
     }
   }
 
+  Future<void> _addMilestone() async {
+    final milestone = await showDialog<WeddingMilestone>(
+      context: context,
+      builder: (context) =>
+          _MilestoneDialog(initialDate: _weddingDate ?? DateTime.now()),
+    );
+    if (milestone != null && mounted) {
+      setState(() => _milestones.add(milestone));
+    }
+  }
+
   Future<void> _savePlan() async {
     if (!_formKey.currentState!.validate()) return;
     if (_weddingDate == null) {
@@ -131,6 +146,7 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
       palette: _palette,
       budget: double.parse(_budgetController.text.trim()),
       events: _events.where(_selectedEvents.contains).toList(),
+      milestones: List.unmodifiable(_milestones),
     );
     setState(() {
       _saving = true;
@@ -336,6 +352,39 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
                                 });
                               },
                             ),
+                          const SizedBox(height: 12),
+                          const _SectionTitle('Milestones'),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Keep important outfit-planning dates on track.',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            key: const Key('add-plan-milestone'),
+                            onPressed: _addMilestone,
+                            icon: const Icon(Icons.add_task_outlined),
+                            label: const Text('Add milestone'),
+                          ),
+                          for (
+                            var index = 0;
+                            index < _milestones.length;
+                            index++
+                          )
+                            _MilestoneTile(
+                              key: Key('plan-milestone-$index'),
+                              milestone: _milestones[index],
+                              onCompletionChanged: (isCompleted) {
+                                setState(() {
+                                  _milestones[index] = _milestones[index]
+                                      .copyWith(isCompleted: isCompleted);
+                                });
+                              },
+                              onDelete: () {
+                                setState(() => _milestones.removeAt(index));
+                              },
+                            ),
                           if (_error != null) ...[
                             const SizedBox(height: 8),
                             Text(
@@ -436,24 +485,6 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
       ),
     );
   }
-
-  static String _formatDate(DateTime date) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${date.day} ${months[date.month - 1]} ${date.year}';
-  }
 }
 
 class _SectionTitle extends StatelessWidget {
@@ -469,4 +500,197 @@ class _SectionTitle extends StatelessWidget {
           ?.copyWith(fontWeight: FontWeight.w800),
     );
   }
+}
+
+class _MilestoneTile extends StatelessWidget {
+  const _MilestoneTile({
+    super.key,
+    required this.milestone,
+    required this.onCompletionChanged,
+    required this.onDelete,
+  });
+
+  final WeddingMilestone milestone;
+  final ValueChanged<bool> onCompletionChanged;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final priority = milestone.priority.name;
+    final priorityLabel =
+        '${priority[0].toUpperCase()}${priority.substring(1)} priority';
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: 0.56),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          Checkbox(
+            key: const Key('milestone-completion'),
+            value: milestone.isCompleted,
+            onChanged: (value) => onCompletionChanged(value ?? false),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    milestone.title,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      decoration: milestone.isCompleted
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${_formatDate(milestone.dueDate)} · $priorityLabel',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Remove milestone',
+            onPressed: onDelete,
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MilestoneDialog extends StatefulWidget {
+  const _MilestoneDialog({required this.initialDate});
+
+  final DateTime initialDate;
+
+  @override
+  State<_MilestoneDialog> createState() => _MilestoneDialogState();
+}
+
+class _MilestoneDialogState extends State<_MilestoneDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _titleController = TextEditingController();
+  late DateTime _dueDate = widget.initialDate;
+  WeddingMilestonePriority _priority = WeddingMilestonePriority.medium;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _selectDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _dueDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(DateTime.now().year + 20),
+    );
+    if (selected != null) setState(() => _dueDate = selected);
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.of(context).pop(
+      WeddingMilestone(
+        title: _titleController.text.trim(),
+        dueDate: _dueDate,
+        priority: _priority,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add milestone'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                key: const Key('milestone-title'),
+                controller: _titleController,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Milestone'),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Enter a milestone.'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const Key('milestone-date'),
+                onPressed: _selectDate,
+                icon: const Icon(Icons.calendar_month_outlined),
+                label: Text(_formatDate(_dueDate)),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<WeddingMilestonePriority>(
+                key: const Key('milestone-priority'),
+                initialValue: _priority,
+                decoration: const InputDecoration(labelText: 'Priority'),
+                items: WeddingMilestonePriority.values
+                    .map(
+                      (priority) => DropdownMenuItem(
+                        value: priority,
+                        child: Text(
+                          '${priority.name[0].toUpperCase()}${priority.name.substring(1)}',
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (priority) {
+                  if (priority != null) setState(() => _priority = priority);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('save-plan-milestone'),
+          onPressed: _save,
+          child: const Text('Add'),
+        ),
+      ],
+    );
+  }
+}
+
+String _formatDate(DateTime date) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${date.day} ${months[date.month - 1]} ${date.year}';
 }
