@@ -538,6 +538,7 @@ void main() {
       jewellery: 'Pearl jewellery',
       footwear: 'Comfortable flats',
       accessories: 'Dupatta / stole',
+      paletteId: 'sage-champagne',
     );
 
     await service.save(look);
@@ -547,6 +548,12 @@ void main() {
     expect(loaded?.jewellery, 'Pearl jewellery');
     expect(loaded?.footwear, 'Comfortable flats');
     expect(loaded?.accessories, 'Dupatta / stole');
+    expect(loaded?.paletteId, 'sage-champagne');
+    await service.saveFavoritePaletteIds({'ruby-gold', 'midnight-pearl'});
+    expect(await service.loadFavoritePaletteIds(), {
+      'ruby-gold',
+      'midnight-pearl',
+    });
   });
 
   testWidgets('Wedding planner validates and saves the planning details', (
@@ -700,6 +707,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dupatta / stole').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('favorite-palette-ruby-gold')),
+    );
+    await tester.tap(find.byKey(const Key('favorite-palette-ruby-gold')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('palette-filter-favourites')),
+    );
+    await tester.tap(find.byKey(const Key('palette-filter-favourites')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('recommendation-ruby-gold')), findsOneWidget);
+    expect(
+      find.byKey(const Key('recommendation-emerald-antique-gold')),
+      findsNothing,
+    );
+    await tester.ensureVisible(find.byKey(const Key('palette-filter-modern')));
+    await tester.tap(find.byKey(const Key('palette-filter-modern')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('palette-card-blue-violet-silver')),
+    );
+    await tester.tap(find.byKey(const Key('palette-card-blue-violet-silver')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('save-outfit')));
     await tester.tap(find.byKey(const Key('save-outfit')));
     await tester.pumpAndSettle();
@@ -710,5 +740,10 @@ void main() {
     expect(saved.jewellery, 'Pearl jewellery');
     expect(saved.footwear, 'Comfortable flats');
     expect(saved.accessories, 'Dupatta / stole');
+    expect(saved.paletteId, 'blue-violet-silver');
+    expect(
+      await OutfitBuilderService().loadFavoritePaletteIds(),
+      contains('ruby-gold'),
+    );
   });
 }
