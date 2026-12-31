@@ -20,6 +20,13 @@ void main() {
     }
 
     expect(find.text('You got 3 of 3 correct.'), findsOneWidget);
+    expect(find.text('100% · Quiz complete'), findsOneWidget);
+    expect(find.text('Level: Tradition Expert'), findsOneWidget);
+    expect(find.text('Your answer: Sari'), findsOneWidget);
+    expect(find.byKey(const Key('quiz-result-answer-2')), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('quiz-restart')));
     await tester.tap(find.byKey(const Key('quiz-restart')));
     await tester.pumpAndSettle();
     expect(find.text('Question 1 of 3'), findsOneWidget);
@@ -54,6 +61,9 @@ void main() {
 
     expect(find.text('2 / 3'), findsOneWidget);
     expect(find.text('67% · Quiz complete'), findsOneWidget);
+    expect(find.text('Level: Culture Explorer'), findsOneWidget);
+    expect(find.text('Your answer: Agbada'), findsOneWidget);
+    expect(find.text('Correct answer: Sari'), findsOneWidget);
   });
 
   testWidgets('dashboard shortcut opens the activities screen', (tester) async {

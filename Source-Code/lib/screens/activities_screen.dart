@@ -60,6 +60,7 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
   int _questionIndex = 0;
   int _quizScore = 0;
   int? _selectedAnswer;
+  List<int?> _quizAnswers = List<int?>.filled(_questions.length, null);
   final Set<String> _matchedTerms = {};
   String? _selectedTerm;
   String? _selectedDescription;
@@ -74,6 +75,7 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
       _questionIndex = 0;
       _quizScore = 0;
       _selectedAnswer = null;
+      _quizAnswers = List<int?>.filled(_questions.length, null);
       _matchedTerms.clear();
       _selectedTerm = null;
       _selectedDescription = null;
@@ -89,6 +91,7 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
     final question = _questions[_questionIndex];
     setState(() {
       _selectedAnswer = index;
+      _quizAnswers[_questionIndex] = index;
       if (index == question.answerIndex) _quizScore++;
     });
   }
@@ -401,6 +404,12 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
 
   Widget _quizCompleteView() {
     final percentage = (_quizScore / _questions.length * 100).round();
+    final level = switch (percentage) {
+      100 => 'Tradition Expert',
+      >= 67 => 'Culture Explorer',
+      >= 34 => 'Curious Learner',
+      _ => 'Getting Started',
+    };
     final feedback = switch (_quizScore) {
       3 => 'Excellent work! You got every question right.',
       2 => 'Nice work! Keep exploring the traditions behind each answer.',
@@ -423,9 +432,40 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
+          Container(
+            key: const Key('quiz-level'),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primary
+                  .withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              'Level: $level',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           Text('You got $_quizScore of ${_questions.length} correct.'),
           const SizedBox(height: 8),
           Text(feedback, textAlign: TextAlign.center),
+          const SizedBox(height: 18),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Answer review',
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (var index = 0; index < _questions.length; index++) ...[
+            if (index > 0) const Divider(height: 24),
+            _quizAnswerReview(index),
+          ],
           const SizedBox(height: 16),
           FilledButton(
             key: const Key('quiz-restart'),
@@ -434,6 +474,47 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _quizAnswerReview(int index) {
+    final question = _questions[index];
+    final answerIndex = _quizAnswers[index];
+    final isCorrect = answerIndex == question.answerIndex;
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      key: Key('quiz-result-answer-$index'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Question ${index + 1}',
+          style: TextStyle(color: colors.primary, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        Text(question.question),
+        const SizedBox(height: 6),
+        Text(
+          'Your answer: ${answerIndex == null ? 'Not answered' : question.choices[answerIndex]}',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        if (!isCorrect)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Correct answer: ${question.choices[question.answerIndex]}',
+              style: TextStyle(
+                color: colors.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        const SizedBox(height: 4),
+        Text(
+          question.explanation,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: colors.onSurfaceVariant),
+        ),
+      ],
     );
   }
 
