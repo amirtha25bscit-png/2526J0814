@@ -3,7 +3,9 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/app.dart';
+import 'package:rainwater_calculator/models/wedding_visit.dart';
 import 'package:rainwater_calculator/services/local_auth_service.dart';
+import 'package:rainwater_calculator/services/visit_service.dart';
 
 void main() {
   setUp(() {
@@ -301,5 +303,87 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Uchikake'), findsOneWidget);
     expect(find.text('Hanbok'), findsNothing);
+  });
+
+  test('Visit service persists and updates visit details', () async {
+    final service = VisitService();
+    final visit = WeddingVisit(
+      id: 'visit-1',
+      place: 'Heritage Atelier',
+      date: DateTime(2027, 3, 12),
+      notes: 'Ask about custom fitting',
+      isFavorite: true,
+      status: VisitStatus.planned,
+    );
+
+    await service.save(visit);
+    final loaded = await service.load();
+    expect(loaded, hasLength(1));
+    expect(loaded.single.place, 'Heritage Atelier');
+    expect(loaded.single.date, DateTime(2027, 3, 12));
+    expect(loaded.single.notes, 'Ask about custom fitting');
+    expect(loaded.single.isFavorite, isTrue);
+    expect(loaded.single.status, VisitStatus.planned);
+
+    await service.save(visit.copyWith(status: VisitStatus.visited));
+    expect((await service.load()).single.status, VisitStatus.visited);
+    await service.delete(visit.id);
+    expect(await service.load(), isEmpty);
+  });
+
+  testWidgets('Visit list creates and updates a saved visit', (tester) async {
+    await LocalAuthService().createAccount(
+      name: 'Planner',
+      email: 'planner@example.com',
+      password: 'Wedding2026',
+    );
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('attirra_remember_me', true);
+    await preferences.setString(
+      'attirra_remembered_email',
+      'planner@example.com',
+    );
+
+    await tester.pumpWidget(const RainWaterApp());
+    await tester.pump(const Duration(milliseconds: 2200));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Visits'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('add-visit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-visit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a place.'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('visit-place')),
+      'Heritage Atelier',
+    );
+    await tester.enterText(
+      find.byKey(const Key('visit-notes')),
+      'Ask about a custom fitting',
+    );
+    await tester.ensureVisible(find.byKey(const Key('save-visit')));
+    await tester.tap(find.byKey(const Key('save-visit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Heritage Atelier'), findsOneWidget);
+    expect(find.text('Ask about a custom fitting'), findsOneWidget);
+
+    final visits = await VisitService().load();
+    expect(visits, hasLength(1));
+    final visit = visits.single;
+    await tester.tap(find.byKey(Key('favorite-visit-${visit.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('visit-status-${visit.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Visited').last);
+    await tester.pumpAndSettle();
+
+    final updated = (await VisitService().load()).single;
+    expect(updated.isFavorite, isTrue);
+    expect(updated.status, VisitStatus.visited);
+    expect(preferences.getStringList('attirra_wedding_visits'), isNotEmpty);
   });
 }

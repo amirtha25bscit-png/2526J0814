@@ -9,12 +9,14 @@ class DashboardScreen extends StatefulWidget {
     super.key,
     required this.onPlanner,
     required this.onLookbook,
+    required this.onVisits,
     required this.onCulture,
     required this.onLogout,
   });
 
   final VoidCallback onPlanner;
   final VoidCallback onLookbook;
+  final VoidCallback onVisits;
   final VoidCallback onCulture;
   final Future<void> Function() onLogout;
 
@@ -312,6 +314,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     title: 'Culture guide',
                     subtitle: 'Explore traditions',
                     onTap: widget.onCulture,
+                  ),
+                  _FeatureShortcut(
+                    key: const Key('feature-visits'),
+                    icon: Icons.event_note_outlined,
+                    title: 'Visit list',
+                    subtitle: 'Track appointments',
+                    onTap: widget.onVisits,
                   ),
                 ];
                 if (columns == 1) {

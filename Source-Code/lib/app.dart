@@ -5,6 +5,7 @@ import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/visit_list_screen.dart';
 import 'services/auth_session_service.dart';
 import 'services/local_auth_service.dart';
 import 'theme/app_theme.dart';
@@ -199,11 +200,13 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
           setState(() => _selectedIndex = 2);
           _lookbookKey.currentState?.refresh();
         },
-        onCulture: () => setState(() => _selectedIndex = 3),
+        onVisits: () => setState(() => _selectedIndex = 3),
+        onCulture: () => setState(() => _selectedIndex = 4),
         onLogout: widget.onLogout,
       ),
       const CalculatorScreen(),
       HistoryScreen(key: _lookbookKey),
+      const VisitListScreen(),
       const GuideScreen(),
     ];
 
@@ -257,6 +260,11 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
                   icon: Icon(Icons.favorite_border_rounded),
                   selectedIcon: Icon(Icons.favorite_rounded),
                   label: 'Lookbook',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.event_note_outlined),
+                  selectedIcon: Icon(Icons.event_note_rounded),
+                  label: 'Visits',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.explore_outlined),
