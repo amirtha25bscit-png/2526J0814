@@ -532,7 +532,7 @@ void main() {
   testWidgets('Wedding planner validates and saves the planning details', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -597,9 +597,28 @@ void main() {
     await tester.tap(find.byKey(const Key('save-plan-milestone')));
     await tester.pumpAndSettle();
     expect(find.text('Choose ceremony outfit'), findsOneWidget);
+    expect(find.text('0 of 1 tasks complete'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('milestone-completion')));
+    await tester.tap(find.byKey(const Key('edit-plan-milestone-0')));
     await tester.pumpAndSettle();
+    expect(find.text('Edit milestone'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('milestone-title')),
+      'Confirm ceremony outfit',
+    );
+    await tester.tap(find.byKey(const Key('milestone-priority')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Low').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-plan-milestone')));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm ceremony outfit'), findsOneWidget);
+    expect(find.textContaining('Low priority'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('milestone-completion-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 1 tasks complete'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
     await tester.tap(find.byKey(const Key('save-wedding-plan')));
     await tester.pumpAndSettle();
 
@@ -609,8 +628,9 @@ void main() {
     expect(saved.palette, 'Emerald & gold');
     expect(saved.budget, 125000);
     expect(saved.events, contains('Wedding ceremony'));
-    expect(saved.milestones.single.title, 'Choose ceremony outfit');
-    expect(saved.milestones.single.priority, WeddingMilestonePriority.high);
+    expect(saved.milestones.single.title, 'Confirm ceremony outfit');
+    expect(saved.milestones.single.priority, WeddingMilestonePriority.low);
+    expect(saved.milestones.single.dueDate, saved.weddingDate);
     expect(saved.milestones.single.isCompleted, isTrue);
   });
 }

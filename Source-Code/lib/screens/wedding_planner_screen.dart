@@ -127,6 +127,20 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
     }
   }
 
+  Future<void> _editMilestone(int index) async {
+    final milestone = _milestones[index];
+    final updated = await showDialog<WeddingMilestone>(
+      context: context,
+      builder: (context) => _MilestoneDialog(
+        initialDate: milestone.dueDate,
+        milestone: milestone,
+      ),
+    );
+    if (updated != null && mounted) {
+      setState(() => _milestones[index] = updated);
+    }
+  }
+
   Future<void> _savePlan() async {
     if (!_formKey.currentState!.validate()) return;
     if (_weddingDate == null) {
@@ -170,6 +184,17 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final horizontal = width > 700 ? (width - 720) / 2 : 20.0;
     final colors = Theme.of(context).colorScheme;
+    final completedMilestones = _milestones
+        .where((milestone) => milestone.isCompleted)
+        .length;
+    final timelineProgress = _milestones.isEmpty
+        ? 0.0
+        : completedMilestones / _milestones.length;
+    final timelineOrder = List.generate(_milestones.length, (index) => index)
+      ..sort(
+        (left, right) =>
+            _milestones[left].dueDate.compareTo(_milestones[right].dueDate),
+      );
 
     return AppBackground(
       child: SafeArea(
@@ -353,12 +378,64 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
                               },
                             ),
                           const SizedBox(height: 12),
-                          const _SectionTitle('Milestones'),
+                          const _SectionTitle('Planner timeline'),
                           const SizedBox(height: 6),
                           Text(
-                            'Keep important outfit-planning dates on track.',
+                            'Your outfit tasks, ordered by due date.',
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            key: const Key('planner-timeline-progress'),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: colors.primaryContainer.withValues(
+                                alpha: 0.44,
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Timeline progress',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${(timelineProgress * 100).round()}%',
+                                      style: TextStyle(
+                                        color: colors.primary,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: LinearProgressIndicator(
+                                    value: timelineProgress,
+                                    minHeight: 8,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '$completedMilestones of ${_milestones.length} tasks complete',
+                                  key: const Key('planner-timeline-count'),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
@@ -367,24 +444,34 @@ class _WeddingPlannerScreenState extends State<WeddingPlannerScreen> {
                             icon: const Icon(Icons.add_task_outlined),
                             label: const Text('Add milestone'),
                           ),
-                          for (
-                            var index = 0;
-                            index < _milestones.length;
-                            index++
-                          )
-                            _MilestoneTile(
+                          if (_milestones.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                'No tasks yet. Add a milestone to start your timeline.',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
+                              ),
+                            ),
+                          ...timelineOrder.asMap().entries.map((entry) {
+                            final order = entry.key;
+                            final index = entry.value;
+                            return _MilestoneTile(
                               key: Key('plan-milestone-$index'),
+                              index: index,
+                              isLast: order == timelineOrder.length - 1,
                               milestone: _milestones[index],
+                              onEdit: () => _editMilestone(index),
                               onCompletionChanged: (isCompleted) {
                                 setState(() {
                                   _milestones[index] = _milestones[index]
                                       .copyWith(isCompleted: isCompleted);
                                 });
                               },
-                              onDelete: () {
-                                setState(() => _milestones.removeAt(index));
-                              },
-                            ),
+                              onDelete: () =>
+                                  setState(() => _milestones.removeAt(index)),
+                            );
+                          }),
                           if (_error != null) ...[
                             const SizedBox(height: 8),
                             Text(
@@ -505,12 +592,18 @@ class _SectionTitle extends StatelessWidget {
 class _MilestoneTile extends StatelessWidget {
   const _MilestoneTile({
     super.key,
+    required this.index,
+    required this.isLast,
     required this.milestone,
+    required this.onEdit,
     required this.onCompletionChanged,
     required this.onDelete,
   });
 
+  final int index;
+  final bool isLast;
   final WeddingMilestone milestone;
+  final VoidCallback onEdit;
   final ValueChanged<bool> onCompletionChanged;
   final VoidCallback onDelete;
 
@@ -529,10 +622,23 @@ class _MilestoneTile extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Checkbox(
-            key: const Key('milestone-completion'),
-            value: milestone.isCompleted,
-            onChanged: (value) => onCompletionChanged(value ?? false),
+          SizedBox(
+            width: 48,
+            child: Column(
+              children: [
+                Checkbox(
+                  key: Key('milestone-completion-$index'),
+                  value: milestone.isCompleted,
+                  onChanged: (value) => onCompletionChanged(value ?? false),
+                ),
+                if (!isLast)
+                  Container(
+                    width: 2,
+                    height: 20,
+                    color: colors.primary.withValues(alpha: 0.4),
+                  ),
+              ],
+            ),
           ),
           Expanded(
             child: Padding(
@@ -551,7 +657,7 @@ class _MilestoneTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '${_formatDate(milestone.dueDate)} · $priorityLabel',
+                    '${_formatDate(milestone.dueDate)} · $priorityLabel · ${milestone.isCompleted ? 'Complete' : 'Pending'}',
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: colors.onSurfaceVariant),
                   ),
@@ -560,6 +666,13 @@ class _MilestoneTile extends StatelessWidget {
             ),
           ),
           IconButton(
+            key: Key('edit-plan-milestone-$index'),
+            tooltip: 'Edit milestone',
+            onPressed: onEdit,
+            icon: const Icon(Icons.edit_outlined),
+          ),
+          IconButton(
+            key: Key('remove-plan-milestone-$index'),
             tooltip: 'Remove milestone',
             onPressed: onDelete,
             icon: const Icon(Icons.close),
@@ -571,9 +684,10 @@ class _MilestoneTile extends StatelessWidget {
 }
 
 class _MilestoneDialog extends StatefulWidget {
-  const _MilestoneDialog({required this.initialDate});
+  const _MilestoneDialog({required this.initialDate, this.milestone});
 
   final DateTime initialDate;
+  final WeddingMilestone? milestone;
 
   @override
   State<_MilestoneDialog> createState() => _MilestoneDialogState();
@@ -582,8 +696,16 @@ class _MilestoneDialog extends StatefulWidget {
 class _MilestoneDialogState extends State<_MilestoneDialog> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
-  late DateTime _dueDate = widget.initialDate;
-  WeddingMilestonePriority _priority = WeddingMilestonePriority.medium;
+  late DateTime _dueDate;
+  late WeddingMilestonePriority _priority;
+
+  @override
+  void initState() {
+    super.initState();
+    _dueDate = widget.milestone?.dueDate ?? widget.initialDate;
+    _priority = widget.milestone?.priority ?? WeddingMilestonePriority.medium;
+    _titleController.text = widget.milestone?.title ?? '';
+  }
 
   @override
   void dispose() {
@@ -614,8 +736,9 @@ class _MilestoneDialogState extends State<_MilestoneDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isEditing = widget.milestone != null;
     return AlertDialog(
-      title: const Text('Add milestone'),
+      title: Text(isEditing ? 'Edit milestone' : 'Add milestone'),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -670,7 +793,7 @@ class _MilestoneDialogState extends State<_MilestoneDialog> {
         FilledButton(
           key: const Key('save-plan-milestone'),
           onPressed: _save,
-          child: const Text('Add'),
+          child: Text(isEditing ? 'Save changes' : 'Add'),
         ),
       ],
     );
