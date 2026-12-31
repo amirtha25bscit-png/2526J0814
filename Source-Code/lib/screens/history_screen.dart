@@ -35,6 +35,12 @@ class HistoryScreenState extends State<HistoryScreen> {
               padding: EdgeInsets.fromLTRB(horizontal, 18, horizontal, 12),
               child: Row(
                 children: [
+                  IconButton(
+                    key: const Key('lookbook-back'),
+                    tooltip: 'Back',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
                   Expanded(
                     child: Text(
                       'Lookbook',

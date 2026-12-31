@@ -106,8 +106,9 @@ void main() {
 
     expect(find.text('Attirra'), findsOneWidget);
     expect(find.text('Planner'), findsOneWidget);
-    expect(find.text('Lookbook'), findsOneWidget);
-    expect(find.text('Culture'), findsOneWidget);
+    expect(find.text('Explore'), findsOneWidget);
+    expect(find.text('Visit'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
     final preferences = await SharedPreferences.getInstance();
     expect(preferences.getBool('attirra_remember_me'), isTrue);
     expect(
@@ -252,14 +253,29 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('feature-lookbook')));
     await tester.tap(find.byKey(const Key('feature-lookbook')));
     await tester.pumpAndSettle();
-    expect(find.text('Lookbook'), findsNWidgets(2));
-
-    await tester.tap(find.text('Home'));
+    expect(find.text('Lookbook'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('lookbook-back')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('feature-culture')));
-    await tester.tap(find.byKey(const Key('feature-culture')));
+
+    await tester.tap(find.text('Explore'));
     await tester.pumpAndSettle();
     expect(find.text('Explore culture'), findsOneWidget);
+
+    await tester.tap(find.text('Visit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Visit list'), findsOneWidget);
+
+    await tester.tap(find.text('Planner'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wedding planner'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('navigation-profile')));
+    await tester.pumpAndSettle();
+    expect(find.text('Your stats'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('profile-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('feature-planner')), findsOneWidget);
   });
 
   testWidgets('Culture explore searches, filters, and saves bookmarks', (
@@ -281,7 +297,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2200));
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Culture'));
+    await tester.tap(find.text('Explore'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const Key('culture-search')), 'uchikake');
@@ -408,7 +424,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2200));
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Visits'));
+    await tester.tap(find.text('Visit'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('add-visit')));

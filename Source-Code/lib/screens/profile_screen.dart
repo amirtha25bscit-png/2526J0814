@@ -4,9 +4,10 @@ import '../services/profile_service.dart';
 import '../widgets/glass_widgets.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, required this.email});
+  const ProfileScreen({super.key, required this.email, this.onBack});
 
   final String? email;
+  final VoidCallback? onBack;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -46,19 +47,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       body: AppBackground(
         child: SafeArea(
+          bottom: false,
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _loadError != null
               ? _errorView()
               : ListView(
-                  padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 32),
+                  padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 112),
                   children: [
                     Row(
                       children: [
                         IconButton(
                           key: const Key('profile-back'),
                           tooltip: 'Back',
-                          onPressed: () => Navigator.of(context).maybePop(),
+                          onPressed:
+                              widget.onBack ??
+                              () => Navigator.of(context).maybePop(),
                           icon: const Icon(Icons.arrow_back_rounded),
                         ),
                         Text(

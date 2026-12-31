@@ -243,7 +243,7 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
     final destinations = <Widget>[
       DashboardScreen(
         key: _dashboardKey,
-        onPlanner: () => setState(() => _selectedIndex = 1),
+        onPlanner: () => setState(() => _selectedIndex = 3),
         onOutfitBuilder: () async {
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -252,24 +252,22 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
           );
           await _dashboardKey.currentState?.refresh();
         },
-        onLookbook: () {
-          setState(() => _selectedIndex = 2);
-          _lookbookKey.currentState?.refresh();
+        onLookbook: () async {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => HistoryScreen(key: _lookbookKey),
+            ),
+          );
+          await _dashboardKey.currentState?.refresh();
         },
-        onVisits: () => setState(() => _selectedIndex = 3),
-        onCulture: () => setState(() => _selectedIndex = 4),
+        onVisits: () => setState(() => _selectedIndex = 2),
+        onCulture: () => setState(() => _selectedIndex = 1),
         onActivities: () {
           Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const ActivitiesScreen()),
           );
         },
-        onProfile: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ProfileScreen(email: widget.email),
-            ),
-          );
-        },
+        onProfile: () => setState(() => _selectedIndex = 4),
         onSettings: () {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -284,10 +282,13 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
         },
         onLogout: widget.onLogout,
       ),
-      const WeddingPlannerScreen(),
-      HistoryScreen(key: _lookbookKey),
-      const VisitListScreen(),
       const GuideScreen(),
+      const VisitListScreen(),
+      const WeddingPlannerScreen(),
+      ProfileScreen(
+        email: widget.email,
+        onBack: () => setState(() => _selectedIndex = 0),
+      ),
     ];
 
     return Scaffold(
@@ -313,6 +314,7 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(24),
             child: NavigationBar(
+              key: const Key('main-navigation'),
               height: 70,
               elevation: 0,
               backgroundColor: Colors.transparent,
@@ -324,35 +326,37 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
                 if (index == 0) {
                   _dashboardKey.currentState?.refresh();
                 }
-                if (index == 2) {
-                  _lookbookKey.currentState?.refresh();
-                }
               },
               destinations: const [
                 NavigationDestination(
+                  key: ValueKey('navigation-home'),
                   icon: Icon(Icons.home_outlined),
                   selectedIcon: Icon(Icons.home_rounded),
                   label: 'Home',
                 ),
                 NavigationDestination(
+                  key: ValueKey('navigation-explore'),
+                  icon: Icon(Icons.explore_outlined),
+                  selectedIcon: Icon(Icons.explore_rounded),
+                  label: 'Explore',
+                ),
+                NavigationDestination(
+                  key: ValueKey('navigation-visit'),
+                  icon: Icon(Icons.event_note_outlined),
+                  selectedIcon: Icon(Icons.event_note_rounded),
+                  label: 'Visit',
+                ),
+                NavigationDestination(
+                  key: ValueKey('navigation-planner'),
                   icon: Icon(Icons.checkroom_outlined),
                   selectedIcon: Icon(Icons.checkroom_rounded),
                   label: 'Planner',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.favorite_border_rounded),
-                  selectedIcon: Icon(Icons.favorite_rounded),
-                  label: 'Lookbook',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.event_note_outlined),
-                  selectedIcon: Icon(Icons.event_note_rounded),
-                  label: 'Visits',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.explore_outlined),
-                  selectedIcon: Icon(Icons.explore_rounded),
-                  label: 'Culture',
+                  key: ValueKey('navigation-profile'),
+                  icon: Icon(Icons.person_outline_rounded),
+                  selectedIcon: Icon(Icons.person_rounded),
+                  label: 'Profile',
                 ),
               ],
             ),
