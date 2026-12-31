@@ -8,6 +8,7 @@ class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
     required this.onPlanner,
+    required this.onOutfitBuilder,
     required this.onLookbook,
     required this.onVisits,
     required this.onCulture,
@@ -15,6 +16,7 @@ class DashboardScreen extends StatefulWidget {
   });
 
   final VoidCallback onPlanner;
+  final VoidCallback onOutfitBuilder;
   final VoidCallback onLookbook;
   final VoidCallback onVisits;
   final VoidCallback onCulture;
@@ -300,6 +302,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     title: 'Wardrobe planner',
                     subtitle: 'Build looks by event',
                     onTap: widget.onPlanner,
+                  ),
+                  _FeatureShortcut(
+                    key: const Key('feature-outfit-builder'),
+                    icon: Icons.auto_awesome_outlined,
+                    title: 'Outfit builder',
+                    subtitle: 'Pair your full look',
+                    onTap: widget.onOutfitBuilder,
                   ),
                   _FeatureShortcut(
                     key: const Key('feature-lookbook'),

@@ -4,6 +4,7 @@ import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/outfit_builder_screen.dart';
 import 'screens/visit_list_screen.dart';
 import 'screens/wedding_planner_screen.dart';
 import 'services/auth_session_service.dart';
@@ -196,6 +197,13 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
     final destinations = <Widget>[
       DashboardScreen(
         onPlanner: () => setState(() => _selectedIndex = 1),
+        onOutfitBuilder: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const OutfitBuilderScreen(),
+            ),
+          );
+        },
         onLookbook: () {
           setState(() => _selectedIndex = 2);
           _lookbookKey.currentState?.refresh();

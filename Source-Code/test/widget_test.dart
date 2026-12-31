@@ -5,9 +5,11 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/app.dart';
+import 'package:rainwater_calculator/models/outfit_look.dart';
 import 'package:rainwater_calculator/models/wedding_visit.dart';
 import 'package:rainwater_calculator/models/wedding_plan.dart';
 import 'package:rainwater_calculator/services/local_auth_service.dart';
+import 'package:rainwater_calculator/services/outfit_builder_service.dart';
 import 'package:rainwater_calculator/services/wedding_plan_service.dart';
 import 'package:rainwater_calculator/services/visit_service.dart';
 
@@ -529,6 +531,24 @@ void main() {
     expect(loaded?.milestones, isEmpty);
   });
 
+  test('Outfit builder service persists all outfit components', () async {
+    final service = OutfitBuilderService();
+    const look = OutfitLook(
+      attire: 'Sari',
+      jewellery: 'Pearl jewellery',
+      footwear: 'Comfortable flats',
+      accessories: 'Dupatta / stole',
+    );
+
+    await service.save(look);
+    final loaded = await service.load();
+
+    expect(loaded?.attire, 'Sari');
+    expect(loaded?.jewellery, 'Pearl jewellery');
+    expect(loaded?.footwear, 'Comfortable flats');
+    expect(loaded?.accessories, 'Dupatta / stole');
+  });
+
   testWidgets('Wedding planner validates and saves the planning details', (
     tester,
   ) async {
@@ -632,5 +652,63 @@ void main() {
     expect(saved.milestones.single.priority, WeddingMilestonePriority.low);
     expect(saved.milestones.single.dueDate, saved.weddingDate);
     expect(saved.milestones.single.isCompleted, isTrue);
+  });
+
+  testWidgets('Outfit builder composes and saves a complete look', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await LocalAuthService().createAccount(
+      name: 'Planner',
+      email: 'outfit@example.com',
+      password: 'Wedding2026',
+    );
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('attirra_remember_me', true);
+    await preferences.setString(
+      'attirra_remembered_email',
+      'outfit@example.com',
+    );
+
+    await tester.pumpWidget(const RainWaterApp());
+    await tester.pump(const Duration(milliseconds: 2200));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('feature-outfit-builder')));
+    await tester.tap(find.byKey(const Key('feature-outfit-builder')));
+    await tester.pumpAndSettle();
+    expect(find.text('Outfit builder'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('outfit-attire')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sari').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('outfit-jewellery')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pearl jewellery').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('outfit-footwear')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Comfortable flats').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('outfit-accessories')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dupatta / stole').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('save-outfit')));
+    await tester.tap(find.byKey(const Key('save-outfit')));
+    await tester.pumpAndSettle();
+
+    final saved = await OutfitBuilderService().load();
+    expect(saved, isNotNull);
+    expect(saved!.attire, 'Sari');
+    expect(saved.jewellery, 'Pearl jewellery');
+    expect(saved.footwear, 'Comfortable flats');
+    expect(saved.accessories, 'Dupatta / stole');
   });
 }
