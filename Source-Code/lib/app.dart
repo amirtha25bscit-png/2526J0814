@@ -7,10 +7,12 @@ import 'screens/history_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/outfit_builder_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/settings_screen.dart';
 import 'screens/visit_list_screen.dart';
 import 'screens/wedding_planner_screen.dart';
 import 'services/auth_session_service.dart';
 import 'services/local_auth_service.dart';
+import 'services/theme_settings_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/brand_logo.dart';
 
@@ -25,13 +27,26 @@ class _RainWaterAppState extends State<RainWaterApp> {
   bool _showSplash = true;
   bool _isSignedIn = false;
   String? _signedInEmail;
+  ThemeMode _themeMode = ThemeMode.system;
   final _authService = LocalAuthService();
   final _sessionService = AuthSessionService();
+  final _themeSettingsService = ThemeSettingsService();
 
   @override
   void initState() {
     super.initState();
     _finishSplash();
+    _loadThemeMode();
+  }
+
+  Future<void> _loadThemeMode() async {
+    final themeMode = await _themeSettingsService.load();
+    if (mounted) setState(() => _themeMode = themeMode);
+  }
+
+  Future<void> _saveThemeMode(ThemeMode themeMode) async {
+    await _themeSettingsService.save(themeMode);
+    if (mounted) setState(() => _themeMode = themeMode);
   }
 
   Future<void> _finishSplash() async {
@@ -75,7 +90,7 @@ class _RainWaterAppState extends State<RainWaterApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: _themeMode,
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 700),
         switchInCurve: Curves.easeOutCubic,
@@ -86,6 +101,8 @@ class _RainWaterAppState extends State<RainWaterApp> {
             ? AttirraAppShell(
                 key: const ValueKey('app'),
                 email: _signedInEmail,
+                themeMode: _themeMode,
+                onThemeChanged: _saveThemeMode,
                 onLogout: _signOut,
               )
             : LoginScreen(key: const ValueKey('login'), onSignedIn: _signIn),
@@ -197,10 +214,18 @@ class _AttirraSplashState extends State<AttirraSplash>
 }
 
 class AttirraAppShell extends StatefulWidget {
-  const AttirraAppShell({super.key, required this.onLogout, this.email});
+  const AttirraAppShell({
+    super.key,
+    required this.onLogout,
+    this.email,
+    this.themeMode = ThemeMode.system,
+    this.onThemeChanged,
+  });
 
   final Future<void> Function() onLogout;
   final String? email;
+  final ThemeMode themeMode;
+  final Future<void> Function(ThemeMode)? onThemeChanged;
 
   @override
   State<AttirraAppShell> createState() => _AttirraAppShellState();
@@ -242,6 +267,18 @@ class _AttirraAppShellState extends State<AttirraAppShell> {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => ProfileScreen(email: widget.email),
+            ),
+          );
+        },
+        onSettings: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SettingsScreen(
+                email: widget.email,
+                themeMode: widget.themeMode,
+                onThemeChanged: widget.onThemeChanged,
+                onLogout: widget.onLogout,
+              ),
             ),
           );
         },

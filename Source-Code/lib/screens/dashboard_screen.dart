@@ -15,6 +15,7 @@ class DashboardScreen extends StatefulWidget {
     required this.onCulture,
     required this.onActivities,
     required this.onProfile,
+    required this.onSettings,
     required this.onLogout,
   });
 
@@ -25,6 +26,7 @@ class DashboardScreen extends StatefulWidget {
   final VoidCallback onCulture;
   final VoidCallback onActivities;
   final VoidCallback onProfile;
+  final VoidCallback onSettings;
   final Future<void> Function() onLogout;
 
   @override
@@ -171,8 +173,20 @@ class DashboardScreenState extends State<DashboardScreen> {
                   onSelected: (action) {
                     if (action == 'logout') _confirmSignOut();
                     if (action == 'profile') widget.onProfile();
+                    if (action == 'settings') widget.onSettings();
                   },
                   itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      key: Key('settings-menu-item'),
+                      value: 'settings',
+                      child: Row(
+                        children: [
+                          Icon(Icons.settings_outlined),
+                          SizedBox(width: 10),
+                          Text('Settings'),
+                        ],
+                      ),
+                    ),
                     PopupMenuItem(
                       key: Key('profile-menu-item'),
                       value: 'profile',

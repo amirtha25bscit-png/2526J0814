@@ -143,6 +143,7 @@ void main() {
             onCulture: () {},
             onActivities: () {},
             onProfile: () {},
+            onSettings: () {},
             onLogout: () async {},
           ),
         ),
