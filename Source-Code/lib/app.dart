@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/calculator_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
+import 'screens/login_screen.dart';
 import 'theme/app_theme.dart';
 import 'widgets/brand_logo.dart';
 
@@ -16,13 +18,35 @@ class RainWaterApp extends StatefulWidget {
 
 class _RainWaterAppState extends State<RainWaterApp> {
   bool _showSplash = true;
+  bool _isSignedIn = false;
 
   @override
   void initState() {
     super.initState();
-    Future<void>.delayed(const Duration(milliseconds: 2200), () {
-      if (mounted) setState(() => _showSplash = false);
-    });
+    _finishSplash();
+  }
+
+  Future<void> _finishSplash() async {
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+    final preferences = await SharedPreferences.getInstance();
+    final remembered = preferences.getBool('attirra_remember_me') ?? false;
+    if (mounted) {
+      setState(() {
+        _isSignedIn = remembered;
+        _showSplash = false;
+      });
+    }
+  }
+
+  Future<void> _signIn(bool rememberMe, String email) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('attirra_remember_me', rememberMe);
+    if (rememberMe) {
+      await preferences.setString('attirra_remembered_email', email);
+    } else {
+      await preferences.remove('attirra_remembered_email');
+    }
+    if (mounted) setState(() => _isSignedIn = true);
   }
 
   @override
@@ -39,7 +63,9 @@ class _RainWaterAppState extends State<RainWaterApp> {
         switchOutCurve: Curves.easeInCubic,
         child: _showSplash
             ? const AttirraSplash(key: ValueKey('splash'))
-            : const AttirraAppShell(key: ValueKey('app')),
+            : _isSignedIn
+            ? const AttirraAppShell(key: ValueKey('app'))
+            : LoginScreen(key: const ValueKey('login'), onSignedIn: _signIn),
       ),
     );
   }
